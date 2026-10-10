@@ -29,13 +29,24 @@ heads.
 2. Run `npm test`, push to `beta`, test at `/beta/` against a real board, run
    the smoke checklist below.
 3. Bump `APP_VERSION` in `js/version.js` and add a `CHANGELOG.md` section.
-4. Merge/push to `main`, tag `vX.Y.Z`.
-5. Hotfixes: fix on `main` first, then sync beta with `git push origin main:beta`
-   (mind the ordering trap above).
+4. Push to `main` and `beta` in one command (`git push origin HEAD:main
+   HEAD:beta`) and tag `vX.Y.Z`. A commit that is already live on beta needs a
+   new commit on top first — see below.
+5. Hotfixes: fix on `main`, then `git push origin main main:beta` (mind the
+   ordering trap above).
 
 GitHub runs the pushed branch's copy of `pages.yml`, and every run builds both
 channels. A push to a `beta` that predates a workflow change therefore
 redeploys production with the old workflow — keep beta in step with main.
+
+A commit deploys only once. The deploy action names each deployment after the
+commit that triggered the run, and Pages answers a second deployment of the
+same commit with "success" but keeps serving the first one's files. Pushing a
+commit to `beta` after it went out from `main` (or the other way round) thus
+changes nothing — the reason for the single `git push` above: the run that
+survives the concurrency group builds both channels from the new heads. To
+release a commit that is already live on beta, give `main` a commit of its own
+(a `--no-ff` merge, the version bump, or `git commit --allow-empty`).
 
 ## Cache busting
 
@@ -77,13 +88,13 @@ development is unaffected — the repository's `index.html` loads `js/app.js` an
 The unpinned `js/` and `css/` are deployed as well, for tabs that still hold an
 `index.html` from before pinning.
 
-One gap remains: a tab opened within ten minutes of a deploy may still use the
-previous release's cached `index.html`. That release's folder is gone, so if
-some of its files have also dropped out of the browser cache, the page stays
-blank until it is reloaded — a reload always fetches the new `index.html`.
-Keeping earlier releases' folders would close the gap, but it takes a deploy, a
-cached `index.html` and a partly expired cache at the same moment, so that has
-not seemed worth it.
+One gap remains. GitHub purges its CDN on every deploy, but a browser may keep
+the previous release's `index.html` for up to ten minutes. That release's
+folder is gone, so if some of its files have also dropped out of the browser
+cache, the page stays blank until it is reloaded — a reload always fetches the
+new `index.html`. Keeping earlier releases' folders would close the gap, but it
+takes a deploy, a cached `index.html` and a partly expired cache at the same
+moment, so that has not seemed worth it.
 
 ## Versioning
 
