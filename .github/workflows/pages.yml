@@ -16,7 +16,7 @@
 # GitHub runs the pushed branch's copy of this file, and every run builds both
 # channels: keep beta's copy in step with main's. Pages deploys each commit
 # only once, so move main and beta to the same commit in a single push:
-# `git push origin main main:beta`.
+# `git push --atomic origin main main:beta`.
 
 name: Deploy Pages (main + beta)
 

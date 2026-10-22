@@ -29,11 +29,20 @@ heads.
 2. Run `npm test`, push to `beta`, test at `/beta/` against a real board, run
    the smoke checklist below.
 3. Bump `APP_VERSION` in `js/version.js` and add a `CHANGELOG.md` section.
-4. Push to `main` and `beta` in one command (`git push origin HEAD:main
-   HEAD:beta`) and tag `vX.Y.Z`. A commit that is already live on beta needs a
-   new commit on top first — see below.
-5. Hotfixes: fix on `main`, then `git push origin main main:beta` (mind the
-   ordering trap above).
+4. Push to `main` and `beta` in one command
+   (`git push --atomic origin HEAD:main HEAD:beta`) and tag `vX.Y.Z`. A commit
+   that is already live on beta needs a new commit on top first — see below.
+   `--atomic` moves both branches or neither, so a rejected push cannot leave
+   one channel behind.
+5. Hotfixes: fix on `main`, then
+   - if `beta` has nothing of its own under test:
+     `git push --atomic origin main main:beta`;
+   - if it has (the push above is then rejected as non-fast-forward): push
+     `main` alone, then merge `main` into `beta` and push `beta`. The merge is
+     a new commit, so it deploys normally; never force-push `beta` onto
+     `main`'s commit.
+
+   Mind the ordering trap above.
 
 GitHub runs the pushed branch's copy of `pages.yml`, and every run builds both
 channels. A push to a `beta` that predates a workflow change therefore
@@ -47,6 +56,11 @@ changes nothing — the reason for the single `git push` above: the run that
 survives the concurrency group builds both channels from the new heads. To
 release a commit that is already live on beta, give `main` a commit of its own
 (a `--no-ff` merge, the version bump, or `git commit --allow-empty`).
+
+If a channel is stuck anyway (its deploy said "success" but the old version is
+still served), push an empty commit to the branch that should change:
+`git commit --allow-empty -m "Redeploy" && git push --atomic origin HEAD:main HEAD:beta`
+for both, or just `HEAD:beta` when beta alone is behind.
 
 ## Cache busting
 
