@@ -982,3 +982,75 @@ main { flex: 1; min-height: 0; display: flex; }
 .rte-menu .rte-style-h1 { font-size: 1.35em; font-weight: 700; }
 .rte-menu .rte-style-h2 { font-size: 1.17em; font-weight: 700; }
 .rte-menu .rte-style-h3 { font-size: 1.03em; font-weight: 700; }
+
+/* ---------- several clients on a card ---------- */
+/* One client colours the card's left border (--c). Several get bands of their
+   colours (--stripe) drawn over that border. */
+
+.kcard { position: relative; }
+.kcard.multi-client { border-left-color: transparent; }
+.kcard.multi-client::before {
+  content: '';
+  position: absolute;
+  left: -4px;
+  top: -1px;
+  bottom: -1px;
+  width: 4px;
+  border-radius: 8px 0 0 8px;
+  background: var(--stripe);
+}
+
+.client-picks { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 2px; }
+.client-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--text);
+  border-radius: 20px;
+  padding: 5px 11px;
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1.2;
+}
+.client-pick .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--c); flex: 0 0 9px; }
+.client-pick:hover { border-color: var(--c); }
+.client-pick.on {
+  border-color: var(--c);
+  background: color-mix(in srgb, var(--c) 16%, var(--bg));
+  font-weight: 600;
+}
+.client-pick.on::after { content: '✓'; color: var(--c); font-weight: 700; }
+.client-pick:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.cal-entry .dots { display: inline-flex; gap: 2px; flex: 0 0 auto; align-items: center; }
+.cal-entry .dots-more { font-size: 10px; color: var(--muted); }
+
+/* ---------- comment counts and unread comments ---------- */
+
+.chip-comments { font-variant-numeric: tabular-nums; }
+/* fixed colours: white on this red reads at 5:1 in both themes */
+.chip-comments.unread { color: #fff; background: #c93636; border-color: #c93636; font-weight: 700; }
+.cal-entry .chip-comments { font-size: 10px; padding: 0 5px; flex: 0 0 auto; margin-left: auto; }
+
+.comments-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 10px; }
+.comments-head h3 { margin: 0; }
+.comments-hint { margin: -4px 0 10px; }
+.comment.unread {
+  border-color: color-mix(in srgb, #c93636 55%, var(--line));
+  box-shadow: inset 3px 0 0 #c93636;
+}
+.comment-state { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+.comment-state.read > span { color: var(--ok); }
+.badge-new { background: #c93636; color: #fff; border-radius: 20px; padding: 1px 8px; font-size: 11px; font-weight: 700; letter-spacing: .3px; }
+.linklike {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  text-decoration: underline;
+}

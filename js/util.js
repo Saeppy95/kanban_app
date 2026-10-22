@@ -198,6 +198,53 @@ export function parseYamlScalar(raw) {
   return s;
 }
 
+// A YAML flow sequence — `[a, "b, c", 'd']` — as a list of strings; a bare
+// scalar is a one-item list. Items may be quoted, so names can contain commas
+// or brackets. A quote only opens a quoted item at the item's start, so
+// `O'Brien` stays one plain name.
+export function parseFlowList(raw) {
+  let s = String(raw ?? '').trim();
+  if (!s) return [];
+  // App versions before 0.5 read a list as one name and, when they saved the
+  // card, wrote it back quoted: `client: "[A, B]"`. Read that as the list.
+  if (/^"\[.*,.*\]"$/.test(s)) s = String(parseYamlScalar(s)).trim();
+  if (!(s.startsWith('[') && s.endsWith(']'))) {
+    const one = parseYamlScalar(s);
+    return one == null || one === '' ? [] : [String(one)];
+  }
+  const items = [];
+  let cur = '', quote = null;
+  const body = s.slice(1, -1);
+  for (let i = 0; i < body.length; i++) {
+    const ch = body[i];
+    if (quote) {
+      cur += ch;
+      if (quote === '"' && ch === '\\') cur += body[++i] ?? '';
+      else if (ch === quote) {
+        if (quote === "'" && body[i + 1] === "'") cur += body[++i];   // '' inside '…'
+        else quote = null;
+      }
+    } else if ((ch === '"' || ch === "'") && !cur.trim()) {
+      quote = ch;
+      cur += ch;
+    } else if (ch === ',') {
+      items.push(cur);
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  items.push(cur);
+  return items.map(x => parseYamlScalar(x)).filter(x => x != null && x !== '').map(String);
+}
+
+// One item of a flow sequence: quoted whenever the plain form would be read as
+// more than one item.
+export const flowItem = v => {
+  const out = yamlScalar(v);
+  return /[,[\]{}]/.test(out) && !out.startsWith('"') ? JSON.stringify(String(v)) : out;
+};
+
 // Parses the config shape: scalar top-level keys (`name: …`), `key: []`, or
 // `key:` followed by `- scalar` / `- key: value` items with indented
 // `key: value` continuation lines.
@@ -325,7 +372,7 @@ export { isoNow };
 export function emptyCard(id = '') {
   return {
     id, title: '', type: 'todo', date: null, time: null, end: null, list: null,
-    urgency: null, client: null, repeat: null, until: null, done: false, doneOn: [],
+    urgency: null, clients: [], repeat: null, until: null, done: false, doneOn: [],
     pinned: false, archived: null, created: null, author: '', body: '',
   };
 }
@@ -338,10 +385,14 @@ export function emptyCard(id = '') {
 // A to-do is ticked in one of two ways: a one-off card with `done`, a repeating
 // one per iteration with `doneOn` (the dates that were ticked), so ticking this
 // Monday leaves next Monday open. Only the field that fits the card survives.
-// Also fills fields that drafts written by older app versions do not have.
+// Also fills fields that drafts written by older app versions do not have —
+// up to 0.4 a card had one `client` instead of a list of `clients`.
 export function normalizeCard(c) {
   if (!Array.isArray(c.doneOn)) c.doneOn = [];
   if (c.end === undefined) c.end = null;
+  if (!Array.isArray(c.clients)) c.clients = c.client ? [String(c.client)] : [];
+  delete c.client;
+  c.clients = [...new Set(c.clients.map(x => String(x ?? '').trim()).filter(Boolean))];
   if (c.type === 'info') {
     c.date = c.time = c.end = c.repeat = c.until = c.urgency = null;
   } else {
@@ -368,12 +419,7 @@ export function isDoneOn(card, date) {
 export const timeRange = card => (card.time ? (card.end ? `${card.time}–${card.end}` : card.time) : '');
 
 // `[2026-10-05, 2026-10-12]` (or a single bare date) -> sorted unique dates
-function parseDateList(raw) {
-  let str = String(raw ?? '').trim();
-  if (str.startsWith('[') && str.endsWith(']')) str = str.slice(1, -1);
-  const out = str.split(',').map(x => parseYamlScalar(x)).filter(isDateStr).map(String);
-  return [...new Set(out)].sort();
-}
+const parseDateList = raw => [...new Set(parseFlowList(raw).filter(isDateStr))].sort();
 
 export function parseCardFile(path, text) {
   const id = path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/, '');
@@ -392,8 +438,7 @@ export function parseCardFile(path, text) {
   c.end = c.time && isTimeStr(end) ? String(end) : null;
   const urgency = String(v('urgency') ?? '').toLowerCase();
   c.urgency = URGENCIES.includes(urgency) ? urgency : null;
-  const client = v('client');
-  c.client = client == null ? null : String(client);
+  c.clients = parseFlowList(fields.client);
   const list = v('list');
   // read it unconditionally — normalizeCard below decides whether a card is
   // allowed to keep both a list and a date, and an info card keeps the list
@@ -432,7 +477,10 @@ export function serializeCard(card) {
   if (card.type !== 'info' && card.urgency && URGENCIES.includes(card.urgency)) {
     L.push(`urgency: ${card.urgency}`);
   }
-  if (card.client) L.push(`client: ${yamlScalar(card.client)}`);
+  // one client stays a plain `client: A`, as every earlier version wrote it
+  const clients = card.clients || [];
+  if (clients.length === 1) L.push(`client: ${yamlScalar(clients[0])}`);
+  else if (clients.length > 1) L.push(`client: [${clients.map(flowItem).join(', ')}]`);
   if (card.type === 'todo') {
     const ticked = [...new Set(card.doneOn || [])].filter(isDateStr).sort();
     if (card.repeat && card.date) { if (ticked.length) L.push(`done_on: [${ticked.join(', ')}]`); }
@@ -464,18 +512,32 @@ export function parseCommentFile(path, text) {
   const { fields, body } = splitFrontmatter(text);
   const author = parseYamlScalar(fields.author);
   const created = parseYamlScalar(fields.created);
+  const readBy = parseYamlScalar(fields.read_by);
+  const readAt = parseYamlScalar(fields.read_at);
   return {
     id, cardId,
     author: author == null ? '' : String(author),
     created: created ? String(created) : '',
+    // a recorded reader wins over a stale flag
+    unread: parseYamlScalar(fields.unread) === true && readBy == null,
+    readBy: readBy == null ? '' : String(readBy),
+    readAt: readAt ? String(readAt) : '',
     text: body,
   };
 }
 
+// A new comment on an info card is `unread: true` until someone marks it as
+// read, which replaces the flag with `read_by` / `read_at`. A comment with
+// neither — every comment written before 0.5 — counts as read.
 export function serializeComment(c) {
   const L = ['---'];
   if (c.author) L.push(`author: ${yamlScalar(c.author)}`);
   if (c.created) L.push(`created: ${yamlScalar(c.created)}`);
+  if (c.unread) L.push('unread: true');
+  else if (c.readBy) {
+    L.push(`read_by: ${yamlScalar(c.readBy)}`);
+    if (c.readAt) L.push(`read_at: ${yamlScalar(c.readAt)}`);
+  }
   L.push('---');
   const body = String(c.text || '').trim();
   return L.join('\n') + '\n' + (body ? '\n' + body + '\n' : '');

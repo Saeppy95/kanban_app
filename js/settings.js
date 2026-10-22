@@ -149,7 +149,7 @@ function wire(m) {
     });
     li.querySelector('.c-color').addEventListener('change', e => store.setClientColor(old, e.target.value));
     li.querySelector('.c-del').addEventListener('click', async () => {
-      const n = Object.values(store.cards).filter(c => c.client === old).length;
+      const n = Object.values(store.cards).filter(c => c.clients.includes(old)).length;
       if (n && !await confirmDialog(t('settings.in_use', { name: old, n }), { okLabel: t('settings.remove') })) return;
       store.removeClient(old);
       rerender();

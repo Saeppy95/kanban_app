@@ -97,15 +97,10 @@ function formHtml(card, isNew, occ) {
           ${URGENCIES.map(u => opt(u, t('urgency.' + u), card.urgency === u)).join('')}
         </select>
       </label>
-      <label class="field">
-        <span>${esc(t('client.label'))}</span>
-        <select class="f-client">
-          ${opt('', t('client.none'), !card.client)}
-          ${store.config.clients.map(c => opt(c.name, c.name, card.client === c.name)).join('')}
-          ${card.client && !store.config.clients.some(c => c.name === card.client)
-            ? opt(card.client, card.client + ' (?)', true) : ''}
-        </select>
-      </label>
+      <div class="field">
+        <span id="f-clients-label">${esc(t('client.label'))}</span>
+        <div class="client-picks" role="group" aria-labelledby="f-clients-label">${clientPicksHtml(card.clients || [])}</div>
+      </div>
     </div>
 
     <div class="field">
@@ -127,19 +122,56 @@ function formHtml(card, isNew, occ) {
   </form>`;
 }
 
+// Toggle chips, one per client of the board in the settings' order; a client
+// that is on the card but no longer in the settings stays visible, marked (?).
+function clientPicksHtml(selected) {
+  const known = store.config.clients.map(c => c.name);
+  const names = [...known, ...selected.filter(n => !known.includes(n))];
+  if (!names.length) return `<small class="hint">${esc(t('client.none_defined'))}</small>`;
+  return names.map(name => {
+    const on = selected.includes(name);
+    return `<button type="button" class="client-pick${on ? ' on' : ''}" data-name="${esc(name)}"
+        aria-pressed="${on}" style="--c:${esc(store.clientColor(name))}"><span class="dot"></span>${
+        esc(name)}${known.includes(name) ? '' : ' (?)'}</button>`;
+  }).join('');
+}
+
+function commentHtml(c) {
+  let state = '';
+  if (c.unread) {
+    state = `<footer class="comment-state">
+      <span class="badge-new">${esc(t('comments.new'))}</span>
+      <button type="button" class="btn small c-read">${esc(t('comments.mark_read'))}</button>
+    </footer>`;
+  } else if (c.readBy) {
+    state = `<footer class="comment-state read">
+      <span>✓ ${esc(t('comments.read_by', { name: c.readBy, date: fmtStamp(c.readAt) }))}</span>
+      <button type="button" class="linklike c-unread">${esc(t('comments.mark_unread'))}</button>
+    </footer>`;
+  }
+  return `
+    <article class="comment${c.unread ? ' unread' : ''}" data-id="${esc(c.id)}">
+      <header><b>${esc(c.author || '—')}</b><time>${esc(fmtStamp(c.created))}</time>
+        <button class="icon-btn c-del" title="${esc(t('card.delete'))}">✕</button>
+      </header>
+      <div class="comment-body md">${renderMarkdown(c.text)}</div>
+      ${state}
+    </article>`;
+}
+
 function commentsHtml(cardId) {
   const list = store.commentsOf(cardId);
+  const unread = list.filter(c => c.unread).length;
+  const info = store.cards[cardId]?.type === 'info';
   return `
     <section class="comments">
-      <h3>${esc(t('comments.title'))} ${list.length ? `<span class="count">${list.length}</span>` : ''}</h3>
+      <div class="comments-head">
+        <h3>${esc(t('comments.title'))} ${list.length ? `<span class="count">${list.length}</span>` : ''}</h3>
+        ${unread > 1 ? `<button type="button" class="btn small c-read-all">${esc(t('comments.mark_all_read'))}</button>` : ''}
+      </div>
+      ${info ? `<p class="hint comments-hint">${esc(t('comments.unread_hint'))}</p>` : ''}
       <div class="comment-list">
-        ${list.length ? list.map(c => `
-          <article class="comment" data-id="${esc(c.id)}">
-            <header><b>${esc(c.author || '—')}</b><time>${esc(fmtStamp(c.created))}</time>
-              <button class="icon-btn c-del" title="${esc(t('card.delete'))}">✕</button>
-            </header>
-            <div class="comment-body md">${renderMarkdown(c.text)}</div>
-          </article>`).join('')
+        ${list.length ? list.map(commentHtml).join('')
           : `<p class="muted">${esc(t('comments.none'))}</p>`}
       </div>
       <div class="comment-new">
@@ -163,6 +195,7 @@ function openEditor(card, { isNew = false, occ: openedAt = null } = {}) {
       ${isNew ? '' : (draft.archived
         ? `<button class="btn f-unarchive">${esc(t('archive.restore'))}</button>`
         : `<button class="btn f-archive">${esc(t('card.archive'))}</button>`)}
+      ${isNew ? '' : `<button class="btn f-duplicate">${esc(t('card.duplicate'))}</button>`}
       <span class="spacer"></span>
       <button class="btn f-cancel">${esc(t('card.cancel'))}</button>
       <button class="btn primary f-save">${esc(isNew ? t('card.add') : t('card.save'))}</button>`,
@@ -251,8 +284,51 @@ function openEditor(card, { isNew = false, occ: openedAt = null } = {}) {
   $('.f-time').addEventListener('input', syncTime);
   syncNext();
 
+  // --- clients ---
+  // The card's own order is kept and new picks are appended, so saving a card
+  // whose clients were never touched does not rewrite its file.
+  const pickedClients = () => {
+    const picked = [...m.body.querySelectorAll('.client-pick.on')].map(b => b.dataset.name);
+    const kept = (draft.clients || []).filter(n => picked.includes(n));
+    return [...kept, ...picked.filter(n => !kept.includes(n))];
+  };
+  m.body.querySelector('.client-picks').addEventListener('click', e => {
+    const b = e.target.closest('.client-pick');
+    if (!b) return;
+    const on = !b.classList.contains('on');
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', String(on));
+  });
+
   // --- comments ---
+  // keeps a comment that is being typed, unless it has just been posted
+  const refreshComments = (keepTyped = true) => {
+    const typed = keepTyped ? m.body.querySelector('.c-text')?.value || '' : '';
+    m.body.querySelector('.comments').outerHTML = commentsHtml(draft.id);
+    if (typed) m.body.querySelector('.c-text').value = typed;
+    wireComments();
+  };
   const wireComments = () => {
+    m.body.querySelector('.c-read-all')?.addEventListener('click', async () => {
+      const who = await askWho('read');
+      if (!who) return;
+      store.markCommentsRead(draft.id, who);
+      refreshComments();
+    });
+    m.body.querySelectorAll('.comment .c-read').forEach(b => {
+      b.addEventListener('click', async () => {
+        const who = await askWho('read');
+        if (!who) return;
+        store.markCommentsRead(draft.id, who, [b.closest('.comment').dataset.id]);
+        refreshComments();
+      });
+    });
+    m.body.querySelectorAll('.comment .c-unread').forEach(b => {
+      b.addEventListener('click', () => {
+        store.markCommentUnread(draft.id, b.closest('.comment').dataset.id);
+        refreshComments();
+      });
+    });
     m.body.querySelector('.c-add')?.addEventListener('click', async () => {
       const box = m.body.querySelector('.c-text');
       const text = box.value.trim();
@@ -260,18 +336,14 @@ function openEditor(card, { isNew = false, occ: openedAt = null } = {}) {
       const who = await askWho('comment');
       if (!who) return;
       store.addComment(draft.id, text, who);
-      const host = m.body.querySelector('.comments');
-      host.outerHTML = commentsHtml(draft.id);
-      wireComments();
+      refreshComments(false);
     });
     m.body.querySelectorAll('.comment .c-del').forEach(b => {
       b.addEventListener('click', async () => {
         const id = b.closest('.comment').dataset.id;
         if (!await confirmDialog(t('comments.delete_confirm'))) return;
         store.deleteComment(draft.id, id);
-        const host = m.body.querySelector('.comments');
-        host.outerHTML = commentsHtml(draft.id);
-        wireComments();
+        refreshComments();
       });
     });
   };
@@ -292,7 +364,7 @@ function openEditor(card, { isNew = false, occ: openedAt = null } = {}) {
       repeat: noDate ? null : ($('.f-repeat').value || null),
       until: noDate ? null : ($('.f-until').value || null),
       urgency: info ? null : ($('.f-urgency').value || null),
-      client: $('.f-client').value || null,
+      clients: pickedClients(),
       body: notes.getMarkdown(),
     };
     if (!out.repeat) out.until = null;
@@ -334,6 +406,19 @@ function openEditor(card, { isNew = false, occ: openedAt = null } = {}) {
     toast(t('toast.card_archived', { title: draft.title || '—' }), 'ok');
     m.close();
   });
+  // The copy gets what is on screen: edits made here are saved to this card
+  // first (as Archive does), then the card is copied and the copy opened.
+  m.foot.querySelector('.f-duplicate')?.addEventListener('click', async () => {
+    const r = collect();
+    if (r.error) { showErr(r.error); return; }
+    const who = await askWho('card');
+    if (!who) return;
+    store.updateCard(draft.id, r.value);
+    const copy = store.duplicateCard(draft.id, who);
+    m.close();
+    toast(t('toast.card_duplicated', { title: copy.title }), 'ok', 2500);
+    openCard(copy.id);
+  });
   m.foot.querySelector('.f-unarchive')?.addEventListener('click', () => {
     store.unarchiveCard(draft.id);
     toast(t('toast.card_restored', { title: draft.title || '—' }), 'ok');
@@ -368,7 +453,7 @@ export async function createCard(prefill = {}) {
   if (!who) return;
   const base = {
     title: '', type: 'todo', date: null, time: null, end: null, list: null,
-    urgency: null, client: null, repeat: null, until: null, done: false, doneOn: [],
+    urgency: null, clients: [], repeat: null, until: null, done: false, doneOn: [],
     created: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
     author: who, body: '', ...prefill,
   };

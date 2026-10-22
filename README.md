@@ -18,11 +18,13 @@ one commit there.
 A card has a title, a delivery date (mandatory unless "no date" is ticked) with
 an optional start and end time and an optional repetition, three labels —
 category (*appointment / info / to-do*), urgency (*must be today / can wait
-until tomorrow / no rush*) and client — notes with formatting (headings, bold,
-italic, underline, strikethrough, text colours, lists, quotes, links), the
-creation date, the employee who created it, and comments. To-do cards are ticked
-off right on the card; a repeating to-do is ticked per iteration, while its notes
-and comments are shared by the whole series. Info cards are notes: no date, no urgency, and they can be pinned to the
+until tomorrow / no rush*) and one or several clients — notes with formatting
+(headings, bold, italic, underline, strikethrough, text colours, lists, quotes,
+links), the creation date, the employee who created it, and comments. Every card
+shows its comment count on the board; on info cards it stays red until a new
+comment is marked as read. To-do cards are ticked off right on the card; a
+repeating to-do is ticked per iteration, while its notes and comments are shared
+by the whole series. Any card can be duplicated in one click. Info cards are notes: no date, no urgency, and they can be pinned to the
 top of their list.
 
 Filter, sort and search are in the top bar; the interface is available in

@@ -71,7 +71,7 @@ const info = U.parseCardFile('data/cards/n.md',
 eq([info.date, info.time, info.urgency, info.repeat, info.list, info.pinned],
   [null, null, null, null, 'l-backlog', true], 'no schedule, keeps list and pin');
 eq(sorted(U.normalizeCard({ type: 'todo', date: '2026-08-05', list: 'l-x', pinned: true, done: true })),
-  sorted({ type: 'todo', date: '2026-08-05', list: null, pinned: false, done: true, until: null, doneOn: [], end: null }),
+  sorted({ type: 'todo', date: '2026-08-05', list: null, pinned: false, done: true, until: null, doneOn: [], end: null, clients: [] }),
   'a dated to-do drops its list and cannot be pinned');
 
 describe('archive, colours, config');

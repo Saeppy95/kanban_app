@@ -49,7 +49,8 @@ const EN = `
       column, so a colour-coded board stays readable. The seven weekday columns
       can be coloured too.</li>
     <li>The <b>client colour</b> stays where it was: a stripe on the left edge
-      of the card and a dot in the calendar.</li>
+      of the card and a dot in the calendar. A card for several clients gets a
+      stripe in bands of their colours and one dot each.</li>
   </ul>
 </section>
 
@@ -74,9 +75,16 @@ const EN = `
       formatting; fonts, sizes and foreign colours are left out.</li>
     <li>Three labels: the <b>category</b> (appointment / info / to-do — only
       appointments appear in the calendar), the <b>urgency</b> (must be today /
-      can wait until tomorrow / no rush) and the <b>client</b>. Clients are
-      defined in the settings and each has a color; that color is what you see
-      next to the card title in the calendar.</li>
+      can wait until tomorrow / no rush) and the <b>clients</b> — click as many
+      as the card concerns. Clients are defined in the settings and each has a
+      color; that color is what you see next to the card title in the
+      calendar.</li>
+    <li><b>Duplicate</b> in a card's editor makes a copy with " (Copy)" after
+      the title: same category, dates, repetition, labels, list and notes. The
+      comments stay with the original, ticks start open, and a copy made from
+      the archive lands on the board. Like a new card it asks who you are, then
+      opens the copy so you can adjust it. Edits made in the editor before
+      clicking Duplicate are saved to the original first.</li>
     <li><b>Info cards are notes</b>: they have no date and no urgency at all.
       They live in one of your own lists and can be <b>pinned</b>, which keeps
       them at the top of that list no matter how the board is sorted. Switching
@@ -140,12 +148,22 @@ const EN = `
   <p>Open a card and write at the bottom. As with new cards the app asks who you
   are, and the name plus the time is shown on the comment. Every comment is its
   own small file, so two people commenting at the same time never conflict.</p>
+  <ul>
+    <li>Every card shows its number of comments on the board — <b>💬 3</b> —
+      so you can see without opening it that something was written.</li>
+    <li>On an <b>info card</b> a new comment is <b>unread</b>: the number turns
+      red until someone marks the comment as read. Open the card, click
+      <i>Mark as read</i> under the comment (or <i>Mark all as read</i> above
+      them) and pick your name. That counts for the whole team; the comment then
+      shows who marked it read and when. <i>Mark as unread</i> undoes it.</li>
+  </ul>
 </section>
 
 <section>
   <h3>Filter, Sort, Search</h3>
   <ul>
-    <li><b>Filter</b> — show only certain categories, urgencies, clients or
+    <li><b>Filter</b> — show only certain categories, urgencies, clients (a card
+      for several clients shows up under each of them) or
       authors, or only cards in a date range (today, this week, the next seven
       days, this month, overdue, without a date). Also hides completed to-dos
       and adds non-appointments to the calendar.</li>
@@ -258,7 +276,7 @@ const DE = `
     <li><b>Kalender</b> — umschaltbar zwischen <b>Monat</b>, <b>Woche</b> und
       <b>Tag</b>. Das Monatsraster hat sieben Wochentagsspalten und eine Zeile
       pro Kalenderwoche (die KW steht links); Woche und Tag geben jedem Datum
-      eine hohe Spalte mit Platz für den Kundennamen. ‹ und › springen
+      eine hohe Spalte mit Platz für die Namen der Klienten. ‹ und › springen
       entsprechend um einen Monat, eine Woche oder einen Tag. Standardmäßig
       werden hier nur <i>Termine</i> angezeigt; im Filter kannst du Info- und
       To-do-Karten dazunehmen. Wiederkehrende Karten erscheinen an jedem ihrer
@@ -279,8 +297,10 @@ const DE = `
       „Keine Farbe“. Die Farbe erscheint als Balken über der Überschrift und
       als heller Hauch hinter der Spalte, damit ein farbcodiertes Board lesbar
       bleibt. Auch die sieben Wochentagsspalten lassen sich einfärben.</li>
-    <li>Die <b>Kundenfarbe</b> bleibt, wo sie war: als Streifen am linken
-      Kartenrand und als Punkt im Kalender.</li>
+    <li>Die <b>Farbe der Klienten</b> bleibt, wo sie war: als Streifen am
+      linken Kartenrand und als Punkt im Kalender. Eine Karte für mehrere
+      Klienten bekommt einen Streifen in den Farben aller und je einen
+      Punkt.</li>
   </ul>
 </section>
 
@@ -307,9 +327,17 @@ const DE = `
       fremde Farben bleiben weg.</li>
     <li>Drei Labels: die <b>Kategorie</b> (Termin / Info / To-do — nur Termine
       erscheinen im Kalender), die <b>Dringlichkeit</b> (unbedingt heute /
-      notfalls morgen / kein Stress) und der <b>Kunde</b>. Kunden werden in den
-      Einstellungen angelegt und haben je eine Farbe; genau diese Farbe steht im
-      Kalender neben dem Kartentitel.</li>
+      notfalls morgen / kein Stress) und die <b>Klienten</b> — klicke so viele
+      an, wie die Karte betrifft. Klienten werden in den Einstellungen angelegt
+      und haben je eine Farbe; genau diese Farbe steht im Kalender neben dem
+      Kartentitel.</li>
+    <li><b>Duplizieren</b> im Editor einer Karte legt eine Kopie an, deren Titel
+      ein „ (Copy)“ angehängt bekommt: gleiche Kategorie, Termine, Wiederholung,
+      Labels, Liste und Notizen. Die Kommentare bleiben beim Original, Häkchen
+      beginnen offen, und eine Kopie aus dem Archiv landet im Board. Wie bei
+      einer neuen Karte fragt die App, wer du bist, und öffnet dann die Kopie,
+      damit du sie anpassen kannst. Was du vor dem Duplizieren im Editor
+      geändert hast, wird zuerst beim Original gespeichert.</li>
     <li><b>Info-Karten sind Notizen</b>: sie haben weder Datum noch
       Dringlichkeit. Sie liegen in einer deiner eigenen Listen und lassen sich
       <b>fixieren</b> — dann stehen sie immer oben in dieser Liste, egal wie
@@ -380,18 +408,30 @@ const DE = `
   bist; Name und Zeitpunkt stehen dann am Kommentar. Jeder Kommentar ist eine
   eigene kleine Datei — zwei Leute können also gleichzeitig kommentieren, ohne
   sich in die Quere zu kommen.</p>
+  <ul>
+    <li>Jede Karte zeigt im Board, wie viele Kommentare sie hat — <b>💬 3</b> —,
+      ohne dass man sie öffnen muss.</li>
+    <li>Auf einer <b>Info-Karte</b> ist ein neuer Kommentar <b>ungelesen</b>:
+      die Zahl ist rot, bis jemand den Kommentar als gelesen markiert. Karte
+      öffnen, unter dem Kommentar <i>Als gelesen markieren</i> klicken (oder
+      oben <i>Alle als gelesen markieren</i>) und den eigenen Namen wählen. Das
+      gilt für das ganze Team; am Kommentar steht dann, wer ihn wann als
+      gelesen markiert hat. <i>Als ungelesen markieren</i> macht es
+      rückgängig.</li>
+  </ul>
 </section>
 
 <section>
   <h3>Filter, Sortierung, Suche</h3>
   <ul>
-    <li><b>Filter</b> — nur bestimmte Kategorien, Dringlichkeiten, Kunden oder
+    <li><b>Filter</b> — nur bestimmte Kategorien, Dringlichkeiten, Klienten
+      (eine Karte für mehrere Klienten erscheint bei jedem davon) oder
       Ersteller zeigen, oder nur Karten in einem Zeitraum (heute, diese Woche,
       nächste sieben Tage, dieser Monat, überfällig, ohne Datum). Blendet
       außerdem erledigte To-dos aus und nimmt Nicht-Termine in den Kalender
       auf.</li>
     <li><b>Sortierung</b> — wie die Karten innerhalb jeder Spalte geordnet sind
-      (nach Datum, Dringlichkeit, Kategorie, Kunde, Titel oder Erstelldatum).
+      (nach Datum, Dringlichkeit, Kategorie, Klient, Titel oder Erstelldatum).
       Die Sortierung ist automatisch: Karten lassen sich nicht in eine
       Wunschreihenfolge ziehen.</li>
     <li><b>Suche</b> — durchsucht Titel und Freitext einer Karte; mehrere Wörter

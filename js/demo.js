@@ -125,7 +125,7 @@ lists:
     'type: date',
     `date: ${d(4)}`,
     'time: "14:00"',
-    'client: Stadtwerke',
+    'client: [Stadtwerke, Müller GmbH]',
     `created: ${stamp(3)}`,
     'author: Bea',
   ]),
@@ -212,4 +212,10 @@ lists:
 
   'data/comments/angebot-schicken-c3d4/c-cc33.md':
     `---\nauthor: Chris\ncreated: ${stamp(1)}\n---\n\nKunde hat angerufen — Angebot bitte an die neue Adresse schicken.\n`,
+
+  'data/comments/inventur-vorbereiten-k1l2/c-dd44.md':
+    `---\nauthor: Anna\ncreated: ${stamp(3)}\nread_by: Chris\nread_at: ${stamp(2)}\n---\n\nZählung beginnt um 8 Uhr, bitte pünktlich.\n`,
+
+  'data/comments/inventur-vorbereiten-k1l2/c-ee55.md':
+    `---\nauthor: Bea\ncreated: ${stamp(0)}\nunread: true\n---\n\nDie Etiketten sind doch erst am Freitag da.\n`,
 };

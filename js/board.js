@@ -11,6 +11,7 @@
 
 import { store } from './store.js';
 import { boardColumns, listOf, dueStatus } from './query.js';
+import { clientChipsHtml, clientStripe, commentChipHtml } from './labels.js';
 import { openCard, createCard } from './card.js';
 import { openMenu, confirmDialog, draggable, toast, closeMenu } from './ui.js';
 import { t, weekdayName, fmtDate } from './i18n.js';
@@ -24,7 +25,8 @@ let dragEndedAt = 0;   // a pointerup that ended a drag must not open the card
 
 // ---------- card chip ----------
 
-export function cardChipHtml(e) {
+// `stats` is store.commentStats(), computed once per render
+export function cardChipHtml(e, stats) {
   const card = e.card;
   const due = dueStatus(e);
   const cls = [
@@ -33,6 +35,7 @@ export function cardChipHtml(e) {
     due ? 'due-' + due : '',
     card.pinned ? 'pinned' : '',
     e.done ? 'done' : '',
+    card.clients.length > 1 ? 'multi-client' : '',
   ].filter(Boolean).join(' ');
 
   const meta = [];
@@ -44,16 +47,16 @@ export function cardChipHtml(e) {
   if (card.urgency) {
     meta.push(`<span class="chip chip-urg u-${card.urgency}">${esc(t('urgency.short.' + card.urgency))}</span>`);
   }
-  if (card.client) {
-    meta.push(`<span class="chip chip-client" style="--c:${esc(store.clientColor(card.client))}">${esc(card.client)}</span>`);
-  }
+  meta.push(clientChipsHtml(card.clients));
+  meta.push(commentChipHtml(card, stats));
 
   const tick = card.type === 'todo'
     ? `<button type="button" class="tick" aria-pressed="${e.done}"
          title="${esc(t(e.done ? 'card.untick' : 'card.tick'))}">${e.done ? '☑' : '☐'}</button>`
     : '';
+  const stripe = clientStripe(card.clients);
   return `<article class="${cls}" data-id="${esc(card.id)}" data-date="${esc(e.date || '')}" tabindex="0"
-            style="--c:${esc(card.client ? store.clientColor(card.client) : 'transparent')}">
+            style="${card.clients.length > 1 ? `--stripe:${esc(stripe)}` : `--c:${esc(stripe || 'transparent')}`}">
     <div class="kcard-title">${card.pinned ? '<span class="pin">📌</span>' : ''}${tick}<span class="kcard-text">${esc(card.title || '—')}</span></div>
     <div class="kcard-meta">${meta.join('')}</div>
   </article>`;
@@ -61,7 +64,7 @@ export function cardChipHtml(e) {
 
 // ---------- rendering ----------
 
-function columnHtml(list, cards) {
+function columnHtml(list, cards, stats) {
   const isWeekday = WEEKDAY_IDS.includes(list.id);
   const isToday = isWeekday && list.id === weekdayId(todayStr());
   return `
@@ -73,7 +76,7 @@ function columnHtml(list, cards) {
       <button class="icon-btn col-menu" aria-label="⋯">⋯</button>
     </header>
     <div class="col-cards">
-      ${cards.length ? cards.map(cardChipHtml).join('') : `<p class="col-empty">${esc(t('board.empty'))}</p>`}
+      ${cards.length ? cards.map(e => cardChipHtml(e, stats)).join('') : `<p class="col-empty">${esc(t('board.empty'))}</p>`}
     </div>
     <button class="add-card">${esc(t('board.add_card'))}</button>
   </section>`;
@@ -83,9 +86,10 @@ function render() {
   if (!root || dragging) return;
   const scroll = root.querySelector('.board')?.scrollLeft || 0;
   const cols = boardColumns();
+  const stats = store.commentStats();
   root.innerHTML = `
     <div class="board">
-      ${store.config.lists.map(l => columnHtml(l, cols.get(l.id) || [])).join('')}
+      ${store.config.lists.map(l => columnHtml(l, cols.get(l.id) || [], stats)).join('')}
       <section class="col col-new">
         <form class="new-list">
           <input type="text" maxlength="60" placeholder="${esc(t('board.new_list_ph'))}" autocomplete="off">

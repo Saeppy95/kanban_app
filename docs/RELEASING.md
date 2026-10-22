@@ -211,4 +211,16 @@ Run against a real board (not only `?demo=1`):
       fonts/sizes/foreign colours do not; pasted `**` and `<b>` stay text.
 - [ ] Network tab: the stylesheet and every module load from the same
       `v/<commit>/` folder, named after the commit just pushed.
+- [ ] Comment counts: a card with comments shows 💬 N on the board, in the
+      calendar (all three modes) and in the archive.
+- [ ] Info card: a new comment turns its count red; *Mark as read* asks who,
+      shows "read by … · time", and the count turns neutral; *Mark all as read*
+      appears with two or more unread; *Mark as unread* brings red back. A new
+      comment on a to-do or an appointment never turns red.
+- [ ] Clients: pick two in the editor, save — both chips on the card, banded
+      left edge, two dots in the calendar, found under either one in the filter.
+      Rename a client in the settings: every card follows. Open and save a card
+      without touching it: nothing to save.
+- [ ] Duplicate: asks who, opens "… (Copy)" with the same fields, no comments,
+      open ticks; from the archive the copy is on the board.
 - [ ] Console clean.

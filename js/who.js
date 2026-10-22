@@ -9,7 +9,10 @@ import { openModal } from './ui.js';
 import { esc } from './util.js';
 import { t } from './i18n.js';
 
-// kind: 'card' | 'comment'. Resolves to an employee name, or null if cancelled.
+const HINTS = { card: 'who.hint_card', comment: 'who.hint_comment', read: 'who.hint_read' };
+
+// kind: 'card' | 'comment' | 'read'. Resolves to an employee name, or null if
+// cancelled.
 export function askWho(kind = 'card') {
   return new Promise(resolve => {
     const employees = store.config.employees || [];
@@ -17,7 +20,7 @@ export function askWho(kind = 'card') {
     const finish = v => { if (!done) { done = true; resolve(v); } };
 
     const body = employees.length
-      ? `<p class="who-hint">${esc(t(kind === 'comment' ? 'who.hint_comment' : 'who.hint_card'))}</p>
+      ? `<p class="who-hint">${esc(t(HINTS[kind] || HINTS.card))}</p>
          <div class="who-grid">
            ${employees.map(e => `<button class="who-btn" data-name="${esc(e)}">${esc(e)}</button>`).join('')}
          </div>`

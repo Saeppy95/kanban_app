@@ -8,6 +8,7 @@
 
 import { store } from './store.js';
 import { entriesForDate } from './query.js';
+import { commentChipHtml } from './labels.js';
 import { openCard, createCard } from './card.js';
 import { t, weekdayShort, fmtMonthYear, fmtDate, fmtDateLong, fmtDayShort } from './i18n.js';
 import {
@@ -17,6 +18,7 @@ import {
 const MODES = ['month', 'week', 'day'];
 
 let root = null;
+let stats = new Map();   // store.commentStats(), refreshed on every render
 
 const anchor = () => store.view.calAnchor || todayStr();
 const mode = () => (MODES.includes(store.view.calMode) ? store.view.calMode : 'month');
@@ -54,17 +56,26 @@ function title() {
 
 // ---------- entries ----------
 
+// One dot per client (an outlined dot when there is none), at most three.
+function dotsHtml(clients) {
+  if (!clients.length) return '<span class="dot" style="border-color:currentColor"></span>';
+  const shown = clients.slice(0, 3).map(name =>
+    `<span class="dot" style="background:${esc(store.clientColor(name))}"></span>`).join('');
+  return `<span class="dots">${shown}${clients.length > 3 ? `<span class="dots-more">+${clients.length - 3}</span>` : ''}</span>`;
+}
+
 function entryHtml(e, big = false) {
   const card = e.card;
-  const color = card.client ? store.clientColor(card.client) : '';
   const time = big ? timeRange(card) : card.time;
+  const names = card.clients.join(', ');
   return `<button class="cal-entry${big ? ' big' : ''} t-${card.type}${e.done ? ' done' : ''}${card.urgency ? ' u-' + card.urgency : ''}"
       data-id="${esc(card.id)}" data-date="${esc(e.date)}"
-      title="${esc(timeRange(card) ? timeRange(card) + ' ' : '')}${esc(card.title || '')}${card.client ? ' — ' + esc(card.client) : ''}">
-    <span class="dot" style="background:${esc(color || 'transparent')};${color ? '' : 'border-color:currentColor'}"></span>
+      title="${esc(timeRange(card) ? timeRange(card) + ' ' : '')}${esc(card.title || '')}${names ? ' — ' + esc(names) : ''}">
+    ${dotsHtml(card.clients)}
     ${time ? `<time>${esc(time)}</time>` : ''}
     <span class="cal-title">${esc(card.title || '—')}</span>
-    ${big && card.client ? `<span class="cal-client">${esc(card.client)}</span>` : ''}
+    ${commentChipHtml(card, stats)}
+    ${big && names ? `<span class="cal-client">${esc(names)}</span>` : ''}
   </button>`;
 }
 
@@ -124,6 +135,7 @@ function dayGrid(a, today) {
 
 function render() {
   if (!root) return;
+  stats = store.commentStats();
   const a = anchor();
   const today = todayStr();
   const m = mode();

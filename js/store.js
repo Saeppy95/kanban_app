@@ -338,6 +338,21 @@ export const store = {
     return card;
   },
 
+  // A copy that only differs in its title: the comments stay with the
+  // original, to-do ticks start open, a copy of an archived card is active, and
+  // the copy counts as created now by `author`.
+  duplicateCard(id, author) {
+    const src = this.cards[id];
+    if (!src) return null;
+    const { id: _, ...fields } = clone(src);
+    return this.newCard({
+      ...fields,
+      title: `${src.title || ''} (Copy)`.trim(),
+      done: false, doneOn: [], archived: null,
+      created: isoNow(), author: author || '',
+    });
+  },
+
   updateCard(id, patch, source) {
     const c = this.cards[id];
     if (!c) return;
@@ -417,13 +432,52 @@ export const store = {
     return gone.length;
   },
 
+  // A comment on an info card starts unread: the card's comment count shows
+  // red on the board until someone marks it as read (for the whole team).
   addComment(cardId, text, author) {
     let id = 'c-' + uid();
     while (this.comments[commentKey(cardId, id)]) id = 'c-' + uid();
-    const c = { id, cardId, author: author || '', created: isoNow(), text: String(text || '').trim() };
+    const c = {
+      id, cardId, author: author || '', created: isoNow(), text: String(text || '').trim(),
+      unread: this.cards[cardId]?.type === 'info', readBy: '', readAt: '',
+    };
     this.comments[commentKey(cardId, id)] = c;
     this.touch();
     return c;
+  },
+
+  // Marks the given comments (default: all unread ones of the card) as read
+  // by `who`. Returns how many changed.
+  markCommentsRead(cardId, who, ids = null) {
+    const at = isoNow();
+    let n = 0;
+    for (const c of this.commentsOf(cardId)) {
+      if (!c.unread || (ids && !ids.includes(c.id))) continue;
+      Object.assign(c, { unread: false, readBy: who || '', readAt: at });
+      n++;
+    }
+    if (n) this.touch('read');
+    return n;
+  },
+
+  markCommentUnread(cardId, id) {
+    const c = this.comments[commentKey(cardId, id)];
+    if (!c || c.unread) return;
+    Object.assign(c, { unread: true, readBy: '', readAt: '' });
+    this.touch('read');
+  },
+
+  // One pass over all comments: cardId -> { total, unread }. Views ask for this
+  // once per render instead of filtering every comment for every card.
+  commentStats() {
+    const stats = new Map();
+    for (const c of Object.values(this.comments)) {
+      const st = stats.get(c.cardId) || { total: 0, unread: 0 };
+      st.total++;
+      if (c.unread) st.unread++;
+      stats.set(c.cardId, st);
+    }
+    return stats;
   },
 
   deleteComment(cardId, id) {
@@ -481,7 +535,11 @@ export const store = {
     const c = this.config.clients.find(x => x.name === oldName);
     if (!v || !c || this.config.clients.some(x => x.name === v)) return;
     c.name = v;
-    for (const card of Object.values(this.cards)) if (card.client === oldName) card.client = v;
+    for (const card of Object.values(this.cards)) {
+      if (card.clients.includes(oldName)) {
+        card.clients = [...new Set(card.clients.map(x => (x === oldName ? v : x)))];
+      }
+    }
     this.touch();
   },
 
@@ -494,7 +552,7 @@ export const store = {
 
   removeClient(name) {
     this.config.clients = this.config.clients.filter(c => c.name !== name);
-    for (const card of Object.values(this.cards)) if (card.client === name) card.client = null;
+    for (const card of Object.values(this.cards)) card.clients = card.clients.filter(x => x !== name);
     this.touch();
   },
 
@@ -625,18 +683,18 @@ export const store = {
     const report = { pulled: 0, conflicts: [] };
     const eq = (a, b) => (a ?? null) === (b ?? null);
     const sameCard = (a, b) => serializeCard(a) === serializeCard(b);
-    const FIELDS = ['title', 'type', 'date', 'time', 'end', 'list', 'urgency', 'client',
+    const FIELDS = ['title', 'type', 'date', 'time', 'end', 'list', 'urgency',
       'repeat', 'until', 'done', 'pinned', 'archived', 'created', 'author', 'body'];
 
-    // Ticks on a repeating to-do merge as a set, never as one value: two people
-    // ticking different days of the same series must both keep their tick. A
-    // date stays ticked unless one side unticked it and the other did not
-    // tick it again.
-    const mergeTicks = (f, l, r) => {
-      const F = new Set((f && f.doneOn) || []), L = new Set(l.doneOn || []), R = new Set(r.doneOn || []);
-      return [...new Set([...L, ...R])]
-        .filter(d => (L.has(d) && R.has(d)) || (L.has(d) && !F.has(d)) || (R.has(d) && !F.has(d)))
-        .sort();
+    // Ticks on a repeating to-do and the clients of a card merge as sets, never
+    // as one value: two people ticking different days, or adding different
+    // clients, must both keep theirs. An item stays unless one side removed it
+    // and the other did not add it again. Local order first, then what only the
+    // other side added.
+    const mergeSet = (f, l, r) => {
+      const F = new Set(f || []), L = new Set(l || []), R = new Set(r || []);
+      return [...new Set([...(l || []), ...(r || [])])]
+        .filter(x => (L.has(x) && R.has(x)) || (L.has(x) && !F.has(x)) || (R.has(x) && !F.has(x)));
     };
 
     const mergedCards = {};
@@ -656,9 +714,12 @@ export const store = {
           else if (f && eq(r[k], f[k])) { /* only local changed — keep */ }
           else report.conflicts.push(`"${l.title || id}": ${k}`);           // both changed — local wins
         }
-        const ticks = mergeTicks(f, l, r);
-        if (ticks.join() !== (l.doneOn || []).join()) pulled = true;
-        out.doneOn = ticks;
+        for (const [k, sorted] of [['doneOn', true], ['clients', false]]) {
+          let merged = mergeSet(f && f[k], l[k], r[k]);
+          if (sorted) merged = merged.sort();
+          if (JSON.stringify(merged) !== JSON.stringify(l[k] || [])) pulled = true;
+          out[k] = merged;
+        }
         normalizeCard(out);   // e.g. remote dropped the repetition while we ticked a day
         if (pulled) report.pulled++;
         mergedCards[id] = out;

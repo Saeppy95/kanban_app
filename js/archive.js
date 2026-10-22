@@ -7,6 +7,7 @@
 
 import { store } from './store.js';
 import { archiveGroups } from './query.js';
+import { clientChipsHtml, commentChipHtml } from './labels.js';
 import { openCard } from './card.js';
 import { confirmDialog, toast } from './ui.js';
 import { t, fmtDate, fmtMonthYear, fmtStamp } from './i18n.js';
@@ -14,16 +15,15 @@ import { esc, effectiveDate, timeRange } from './util.js';
 
 let root = null;
 
-function rowHtml(card) {
+function rowHtml(card, stats) {
   const d = effectiveDate(card) || card.date;
   const meta = [];
   if (d) meta.push(`<span class="chip chip-date">${esc(fmtDate(d, true))}${card.time ? ' · ' + esc(timeRange(card)) : ''}${card.repeat ? ' ↻' : ''}</span>`);
   meta.push(`<span class="chip chip-type">${esc(t('type.' + card.type))}</span>`);
   if (card.urgency) meta.push(`<span class="chip chip-urg u-${card.urgency}">${esc(t('urgency.short.' + card.urgency))}</span>`);
-  if (card.client) {
-    meta.push(`<span class="chip chip-client" style="--c:${esc(store.clientColor(card.client))}">${esc(card.client)}</span>`);
-  }
+  meta.push(clientChipsHtml(card.clients));
   if (card.author) meta.push(`<span class="chip">${esc(card.author)}</span>`);
+  meta.push(commentChipHtml(card, stats));
 
   return `<li class="arc-row${card.done ? ' done' : ''}" data-id="${esc(card.id)}">
     <div class="arc-main">
@@ -42,6 +42,7 @@ function render() {
   if (!root) return;
   const groups = archiveGroups();
   const total = store.archivedCards().length;
+  const stats = store.commentStats();
 
   root.innerHTML = `
     <div class="archive">
@@ -56,7 +57,7 @@ function render() {
         <section class="arc-group">
           <h3>${esc(g.key ? fmtMonthYear(g.key + '-01') : t('archive.nodate'))}
             <span class="count">${g.cards.length}</span></h3>
-          <ul>${g.cards.map(rowHtml).join('')}</ul>
+          <ul>${g.cards.map(c => rowHtml(c, stats)).join('')}</ul>
         </section>`).join('')
         : `<p class="arc-empty">${esc(t('archive.empty'))}</p>`}
     </div>`;

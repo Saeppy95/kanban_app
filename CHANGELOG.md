@@ -3,6 +3,31 @@
 All notable, user-visible changes. The app shows a one-time notice when the
 version changes; the details live here.
 
+## 0.5.0 — 2026-10-22
+
+From the fourth round of client feedback.
+
+- **Comment counts on the board.** Every card that has comments shows how many
+  (💬 3) — in the lists, in the calendar and in the archive — so you no longer
+  have to open a card to see that something was written.
+- **Unread comments on info cards.** A new comment on an info card turns the
+  card's comment count red until someone marks it as read: open the card, click
+  *Als gelesen markieren* under the comment (or *Alle als gelesen markieren*)
+  and pick your name. It counts for the whole team, and the comment then shows
+  who marked it read and when; *Als ungelesen markieren* undoes it. Comments
+  written before this version count as read.
+- **Several clients per card.** The client field is now a row of chips: click
+  as many clients as the card concerns. Cards show all of them, the left edge
+  turns into bands of the clients' colours, and the calendar shows one dot per
+  client. The client filter finds a card under each of its clients.
+- **Duplicate a card** with the new *Duplizieren* button in the card editor.
+  The copy gets " (Copy)" after its title and everything else of the original
+  except its comments; to-do ticks start open, and a copy made from the archive
+  lands on the board. It asks who you are, like any new card, and then opens
+  the copy.
+- In German the field is now called **Klient** instead of Kunde, in the editor,
+  the filter, the sorting, the settings and the help.
+
 ## 0.4.1 — 2026-10-10
 
 - Fixed: right after an update the app could stay blank for up to ten minutes,

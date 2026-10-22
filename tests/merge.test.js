@@ -18,8 +18,8 @@ eq([store.cards.a.title, rep.conflicts.length], ['mine', 1], 'same field: local 
 
 reset({ a: { title: 'A', date: '2026-10-12', time: '09:00' } });
 store.updateCard('a', { end: '10:00' });
-store._mergeIntoDraft(snapshot('sha1', { a: { title: 'A', date: '2026-10-12', time: '09:00', client: 'Acme' } }));
-eq([store.cards.a.end, store.cards.a.client], ['10:00', 'Acme'], 'a local end time and a remote client both survive');
+store._mergeIntoDraft(snapshot('sha1', { a: { title: 'A', date: '2026-10-12', time: '09:00', clients: ['Acme'] } }));
+eq([store.cards.a.end, store.cards.a.clients], ['10:00', ['Acme']], 'a local end time and a remote client both survive');
 
 reset({ a: { title: 'A' }, b: { title: 'B' } });
 store.updateCard('b', { title: 'B edited' });

@@ -71,7 +71,11 @@ export function cardPasses(card) {
   const v = store.view;
   if (v.types.length && !v.types.includes(card.type)) return false;
   if (v.urgencies.length && !v.urgencies.includes(card.urgency || '')) return false;
-  if (v.clients.length && !v.clients.includes(card.client || '')) return false;
+  // a card concerning several clients matches if any of them is selected;
+  // '' stands for "no client"
+  if (v.clients.length && !(card.clients.length
+    ? card.clients.some(c => v.clients.includes(c))
+    : v.clients.includes(''))) return false;
   if (v.authors.length && !v.authors.includes(card.author || '')) return false;
   return matchesSearch(card, v.search);
 }
@@ -118,7 +122,7 @@ const keyFor = (e, by) => {
   switch (by) {
     case 'urgency': return URGENCY_ORDER[c.urgency] ?? 99;
     case 'type': return TYPE_ORDER[c.type] ?? 99;
-    case 'client': return (c.client || '\uffff').toLowerCase();
+    case 'client': return (c.clients[0] || '\uffff').toLowerCase();
     case 'title': return (c.title || '').toLowerCase();
     case 'created': return c.created || '';
     case 'date':
