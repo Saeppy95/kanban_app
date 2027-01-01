@@ -5,7 +5,7 @@
 import { store } from './store.js';
 import { GitHubClient } from './github.js';
 import { openMenu, openModal, toast } from './ui.js';
-import { t } from './i18n.js';
+import { t, errText } from './i18n.js';
 import { esc, b64EncodeUtf8 } from './util.js';
 
 const NEW_REPO_URL = 'https://github.com/new?visibility=private';
@@ -87,9 +87,7 @@ export function openAddProject() {
       toast(t('projects.added', { name: p.name || `${p.owner}/${p.repo}` }), 'ok');
       setTimeout(() => store.switchProject(p.id), 400);
     } catch (e) {
-      const key = 'err.' + (e.code || 'api');
-      const msg = t(key);
-      err.textContent = msg === key ? (e.message || String(e)) : msg;
+      err.textContent = errText(e);
       err.hidden = false;
       btn.disabled = false;
       btn.textContent = t('projects.check');

@@ -7,7 +7,8 @@ import { t } from './i18n.js';
 
 // ---------- toasts ----------
 
-export function toast(msg, type = 'info', ms = 3800, href = null) {
+// `href` makes the whole toast a link; `action` ({ label, run }) adds a button.
+export function toast(msg, type = 'info', ms = 3800, { href = null, action = null } = {}) {
   let host = document.getElementById('toasts');
   if (!host) {
     host = document.createElement('div');
@@ -21,6 +22,13 @@ export function toast(msg, type = 'info', ms = 3800, href = null) {
     el.href = href;
     el.target = '_blank';
     el.rel = 'noopener';
+  }
+  if (action) {
+    const b = document.createElement('button');
+    b.className = 'toast-action';
+    b.textContent = action.label;
+    b.addEventListener('click', action.run);
+    el.appendChild(b);
   }
   el.addEventListener('click', () => el.remove());
   host.appendChild(el);

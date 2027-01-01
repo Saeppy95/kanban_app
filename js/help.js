@@ -5,6 +5,14 @@
 import { openModal } from './ui.js';
 import { lang, t } from './i18n.js';
 import { APP_VERSION, CHANGELOG_URL } from './version.js';
+import { LIMITS, PHOTO } from './files.js';
+
+// the limits as the texts below quote them
+const MB = 1048576;
+const FILE_MAX = `${LIMITS.fileBytes / MB}&nbsp;MB`;
+const PHOTO_MIN = `${PHOTO.leaveBelow / 1024}&nbsp;KB`;
+const REPO_WARN = `${LIMITS.repoWarnBytes / MB}&nbsp;MB`;
+const REPO_MAX = `${LIMITS.repoBytes / MB / 1024}&nbsp;GB`;
 
 const EN = `
 <section>
@@ -33,7 +41,8 @@ const EN = `
       <i>appointments</i> appear here; the Filter menu can add info and to-do
       cards. Repeating cards show up on every occurrence. Double-click a day to
       create a card on it.</li>
-    <li><b>Archive</b> — cards you have put aside. See below.</li>
+    <li><b>Archive</b> — cards you have put aside and appointments that are
+      done. See below.</li>
   </ul>
 </section>
 
@@ -66,7 +75,9 @@ const EN = `
       end (<i>from 09:30 to 10:15</i>) — and a <b>repetition</b> (daily,
       weekdays, weekly, every two weeks, monthly, yearly), optionally with an
       end date. The calendar's week and day views show the full span, the
-      month grid only the start.</li>
+      month grid only the start. Within a day, cards without a time come first.
+      The time picker starts at 00:00; for midnight itself, type it, or pick
+      another time first and then go back.</li>
     <li><b>Notes</b> can be formatted with the bar above them: headings, bold,
       italic, underline, strikethrough, text colours, bulleted and numbered
       lists, quotes, links and dividing lines. <i>Default colour</i> removes a
@@ -80,8 +91,8 @@ const EN = `
       color; that color is what you see next to the card title in the
       calendar.</li>
     <li><b>Duplicate</b> in a card's editor makes a copy with " (Copy)" after
-      the title: same category, dates, repetition, labels, list and notes. The
-      comments stay with the original, ticks start open, and a copy made from
+      the title: same category, dates, repetition, labels, list, notes and
+      files. The comments stay with the original, ticks start open, and a copy made from
       the archive lands on the board. Like a new card it asks who you are, then
       opens the copy so you can adjust it. Edits made in the editor before
       clicking Duplicate are saved to the original first.</li>
@@ -90,9 +101,12 @@ const EN = `
       them at the top of that list no matter how the board is sorted. Switching
       a card to Info therefore removes its date; switching it back lets you set
       one again.</li>
-    <li>To-dos are ticked off with the <b>☐</b> right on the card — or in the
-      editor. Ticked cards stay where they are, struck through and sorted last;
-      the Filter menu can hide them.</li>
+    <li><b>To-dos and appointments</b> are ticked off with the <b>☐</b> right on
+      the card — or in the editor. A ticked to-do stays where it is, struck
+      through and sorted last; the Filter menu can hide it. A ticked
+      appointment moves to the <b>archive</b>. The message that says so has an
+      <i>Undo</i> button; later, <i>Reactivate</i> in the archive does the
+      same.</li>
     <li>Drag a card to another column to move it. Dropping it on a weekday keeps
       it in its own week and only changes the weekday; dropping it on one of
       your own lists removes the date. A weekly or fortnightly series moves as a
@@ -109,18 +123,20 @@ const EN = `
   <ul>
     <li>The weekday columns show the iterations of <b>the current week</b>: a
       daily to-do appears in all seven columns, each chip dated with its own day.
-      A ticked iteration stays visible, struck through, until Sunday; a missed
+      A ticked to-do stays visible, struck through, until Sunday; a missed
       one stays red until Sunday. On Monday the new week starts fresh.</li>
     <li>A series with no iteration this week (every two weeks, monthly, not
       started yet) shows its next one; a series that has ended shows its last.</li>
     <li><b>Ticking an iteration ticks only that one.</b> Next week's iteration is
-      open again, and so is yesterday's if nobody ticked it.</li>
+      open again, and so is yesterday's if nobody ticked it. Of a repeating
+      <b>appointment</b>, only the ticked date moves to the archive; the series
+      goes on, and its next date is on the board when its week begins.</li>
     <li>Opening a chip or a calendar entry opens the card <i>at that
       iteration</i>: a note at the top says which one, and the box reads
       <i>Done on …</i>. The date field there is the <b>first date of the
       series</b> — changing it moves the whole series.</li>
-    <li>Comments and notes belong to the series: whatever iteration you open,
-      you see the same thread.</li>
+    <li>Comments, notes and files belong to the series: whatever iteration you
+      open, you see the same ones.</li>
   </ul>
 </section>
 
@@ -128,17 +144,20 @@ const EN = `
   <h3>Archive</h3>
   <p>Every card has an <b>Archive</b> button in its editor. Archiving takes the
   card off the board and out of the calendar without deleting anything — the
-  file stays in the repository exactly as it was.</p>
+  file stays in the repository exactly as it was. For a repeating card the
+  button reads <b>Archive series</b> and takes away all of its dates.
+  Appointments get here by themselves when they are ticked off.</p>
   <ul>
-    <li>The <b>Archive</b> page lists everything you have put aside, grouped by
-      the month the card was due, newest first; cards without a date come last.</li>
+    <li>The <b>Archive</b> page lists everything by the month it was due, newest
+      first; cards without a date come last. A ticked date of an appointment
+      series that is still running is an entry of its own.</li>
     <li><b>Reactivate</b> puts a card back exactly as it was — same date, same
       labels, same comments. Nothing has to be typed again because something was
-      archived by mistake.</li>
-    <li><b>Delete permanently</b> removes a single card, and <b>Empty the
-      archive</b> removes all of them at once, together with their comments.
-      Those two are the only actions in the app that really delete data, so both
-      ask first. Everything they remove is of course still in the git history.</li>
+      archived by mistake. A ticked date of a series becomes open again.</li>
+    <li><b>Delete permanently</b> removes a single entry — of a running series
+      only that one date. <b>Empty the archive</b> removes all of them at once,
+      cards together with their comments and files; running series stay on the
+      board. Both ask first. What they remove is still in the git history.</li>
     <li>The search box also searches the archive while you are on that page.</li>
   </ul>
 </section>
@@ -157,6 +176,45 @@ const EN = `
       them) and pick your name. That counts for the whole team; the comment then
       shows who marked it read and when. <i>Mark as unread</i> undoes it.</li>
   </ul>
+</section>
+
+<section>
+  <h3>Files</h3>
+  <p>Every card can hold files: open it and click <b>＋ Attach file</b>, or drop
+  files onto the open card. <b>📎 2</b> on a card says how many it has.</p>
+  <ul>
+    <li>A file is uploaded as soon as you pick it. The others see it after the
+      next <b>Save</b>, like every other change.</li>
+    <li>Images and PDFs open in the browser, everything else is downloaded.</li>
+    <li><b>Limits:</b> ${FILE_MAX} per file, ${LIMITS.perCard} files per card,
+      ${LIMITS.perBoard.toLocaleString('en')} per board. Photos over ${PHOTO_MIN}
+      are scaled down to at most ${PHOTO.maxEdge} pixels first — a photographed
+      letter stays legible and usually takes well under 1&nbsp;MB. The original is
+      not kept, so store it elsewhere if you need it in full size.</li>
+    <li>Files do not slow the board down: it loads only the list of them, and a
+      file itself when you open it.</li>
+    <li>Whoever can open the board can open its files. And git keeps every
+      version: a file you remove is gone from the card, but not from the history
+      of the data repository.</li>
+  </ul>
+  <h4>When the data repository is full</h4>
+  <p>Because of that history the data repository only ever grows. Attaching
+  stops at <b>${REPO_MAX}</b>, room for some 2,000 photos; a warning appears from
+  ${REPO_WARN}, and the settings show the current size. Everything else keeps
+  working. To make room, move the board to a fresh repository, which leaves the
+  old history behind:</p>
+  <ol>
+    <li>Ask everyone to save, then create a new, empty, <b>private</b> repository
+      and copy the current state into it:
+      <pre><code>git clone git@github.com:&lt;you&gt;/kanban_data.git
+git clone git@github.com:&lt;you&gt;/kanban_data_2.git
+cp -R kanban_data/data kanban_data_2/
+cd kanban_data_2
+git add -A &amp;&amp; git commit -m "Fresh start" &amp;&amp; git push origin HEAD:main</code></pre></li>
+    <li>Create a token for it, add it as a board (see <i>Your data</i> below) and
+      send everyone the new invite link. Keep the old repository as long as you
+      may still need its history, or delete it.</li>
+  </ol>
 </section>
 
 <section>
@@ -215,8 +273,9 @@ cd kanban_data
 git add -A &amp;&amp; git commit -m "notes" &amp;&amp; git push</code></pre>
   <p>The app pulls before every save and merges three-way, so hand-edits and app
   edits live together. The layout is <code>data/config.yml</code>,
-  <code>data/cards/&lt;id&gt;.md</code> and
-  <code>data/comments/&lt;card-id&gt;/&lt;id&gt;.md</code>; the data repository's
+  <code>data/cards/&lt;id&gt;.md</code>,
+  <code>data/comments/&lt;card-id&gt;/&lt;id&gt;.md</code> and
+  <code>data/files/&lt;card-id&gt;/&lt;name&gt;</code>; the data repository's
   own README documents every field.</p>
 
   <h4>Keeping the data entirely off GitHub</h4>
@@ -281,7 +340,8 @@ const DE = `
       werden hier nur <i>Termine</i> angezeigt; im Filter kannst du Info- und
       To-do-Karten dazunehmen. Wiederkehrende Karten erscheinen an jedem ihrer
       Termine. Doppelklick auf einen Tag legt dort eine Karte an.</li>
-    <li><b>Archiv</b> — beiseitegelegte Karten. Siehe unten.</li>
+    <li><b>Archiv</b> — beiseitegelegte Karten und erledigte Termine. Siehe
+      unten.</li>
   </ul>
 </section>
 
@@ -317,7 +377,10 @@ const DE = `
       Beginn und wahlweise ein Ende (<i>von 09:30 bis 10:15</i>) — sowie eine
       <b>Wiederholung</b> (täglich, werktags, wöchentlich, alle zwei Wochen,
       monatlich, jährlich), wahlweise mit Enddatum. Wochen- und Tagesansicht im
-      Kalender zeigen die ganze Spanne, das Monatsraster nur den Beginn.</li>
+      Kalender zeigen die ganze Spanne, das Monatsraster nur den Beginn.
+      Innerhalb eines Tages stehen Karten ohne Uhrzeit zuerst. Die Zeitauswahl
+      beginnt bei 00:00; für Mitternacht selbst tippst du die Zeit ein oder
+      wählst erst eine andere und gehst dann zurück.</li>
     <li><b>Notizen</b> lassen sich über die Leiste darüber formatieren:
       Überschriften, fett, kursiv, unterstrichen, durchgestrichen, Textfarben,
       Aufzählungen und nummerierte Listen, Zitate, Links und Trennlinien.
@@ -333,7 +396,7 @@ const DE = `
       Kartentitel.</li>
     <li><b>Duplizieren</b> im Editor einer Karte legt eine Kopie an, deren Titel
       ein „ (Copy)“ angehängt bekommt: gleiche Kategorie, Termine, Wiederholung,
-      Labels, Liste und Notizen. Die Kommentare bleiben beim Original, Häkchen
+      Labels, Liste, Notizen und Dateien. Die Kommentare bleiben beim Original, Häkchen
       beginnen offen, und eine Kopie aus dem Archiv landet im Board. Wie bei
       einer neuen Karte fragt die App, wer du bist, und öffnet dann die Kopie,
       damit du sie anpassen kannst. Was du vor dem Duplizieren im Editor
@@ -343,9 +406,12 @@ const DE = `
       <b>fixieren</b> — dann stehen sie immer oben in dieser Liste, egal wie
       sortiert wird. Eine Karte auf Info umzustellen entfernt deshalb ihr
       Datum; stellst du sie zurück, kannst du wieder eines setzen.</li>
-    <li>To-dos hakst du mit dem <b>☐</b> direkt auf der Karte ab — oder im
-      Editor. Abgehakte Karten bleiben, wo sie sind, werden durchgestrichen und
-      nach hinten sortiert; im Filter kannst du sie ausblenden.</li>
+    <li><b>To-dos und Termine</b> hakst du mit dem <b>☐</b> direkt auf der Karte
+      ab — oder im Editor. Ein abgehaktes To-do bleibt, wo es ist, wird
+      durchgestrichen und nach hinten sortiert; im Filter kannst du es
+      ausblenden. Ein abgehakter Termin kommt ins <b>Archiv</b>. Die Meldung
+      dazu hat eine Schaltfläche <i>Rückgängig</i>; später geht dasselbe im
+      Archiv mit <i>Reaktivieren</i>.</li>
     <li>Ziehe eine Karte in eine andere Spalte, um sie zu verschieben. Auf einem
       Wochentag abgelegt bleibt sie in ihrer Woche und wechselt nur den Tag; auf
       einer deiner eigenen Listen abgelegt verliert sie das Datum. Eine
@@ -363,21 +429,23 @@ const DE = `
   <ul>
     <li>Die Wochentagsspalten zeigen die Wiederholungen der <b>aktuellen
       Woche</b>: ein tägliches To-do steht in allen sieben Spalten, jede Karte
-      mit ihrem eigenen Datum. Eine abgehakte Wiederholung bleibt bis Sonntag
-      durchgestrichen sichtbar, eine verpasste bleibt bis Sonntag rot. Am
+      mit ihrem eigenen Datum. Ein abgehaktes To-do bleibt bis Sonntag
+      durchgestrichen sichtbar, ein verpasstes bleibt bis Sonntag rot. Am
       Montag beginnt die neue Woche frisch.</li>
     <li>Eine Serie ohne Termin in dieser Woche (14-tägig, monatlich, noch nicht
       begonnen) zeigt ihren nächsten; eine beendete Serie ihren letzten.</li>
     <li><b>Abhaken gilt nur für diese eine Wiederholung.</b> Die der nächsten
       Woche ist wieder offen — und die von gestern auch, falls niemand sie
-      abgehakt hat.</li>
+      abgehakt hat. Bei einem wiederkehrenden <b>Termin</b> kommt nur das
+      abgehakte Datum ins Archiv; die Serie läuft weiter, und ihr nächster
+      Termin steht im Board, sobald seine Woche beginnt.</li>
     <li>Ein Klick auf eine Karte oder einen Kalendereintrag öffnet die Karte
       <i>bei dieser Wiederholung</i>: oben steht, welche es ist, und das
       Kästchen heißt <i>Erledigt am …</i>. Das Datumsfeld ist dort der
       <b>erste Termin der Serie</b> — wer es ändert, verschiebt die ganze
       Serie.</li>
-    <li>Kommentare und Notizen gehören zur Serie: egal welche Wiederholung du
-      öffnest, du siehst denselben Verlauf.</li>
+    <li>Kommentare, Notizen und Dateien gehören zur Serie: egal welche
+      Wiederholung du öffnest, du siehst dieselben.</li>
   </ul>
 </section>
 
@@ -385,18 +453,22 @@ const DE = `
   <h3>Archiv</h3>
   <p>Jede Karte hat in ihrem Editor eine Schaltfläche <b>Archivieren</b>. Damit
   verschwindet sie aus dem Board und aus dem Kalender, ohne dass etwas gelöscht
-  wird — die Datei bleibt unverändert im Repository.</p>
+  wird — die Datei bleibt unverändert im Repository. Bei einer wiederkehrenden
+  Karte heißt die Schaltfläche <b>Serie archivieren</b> und nimmt alle ihre
+  Termine mit. Abgehakte Termine kommen von selbst hierher.</p>
   <ul>
-    <li>Die Seite <b>Archiv</b> zeigt alles Beiseitegelegte, gruppiert nach dem
-      Fälligkeitsmonat, neueste zuerst; Karten ohne Datum stehen am Ende.</li>
+    <li>Die Seite <b>Archiv</b> zeigt alles nach dem Monat, in dem es fällig war,
+      neueste zuerst; Karten ohne Datum stehen am Ende. Ein abgehaktes Datum
+      einer Terminserie, die noch läuft, ist ein eigener Eintrag.</li>
     <li><b>Reaktivieren</b> holt eine Karte genau so zurück, wie sie war —
       gleiches Datum, gleiche Labels, gleiche Kommentare. Nichts muss neu
-      getippt werden, nur weil versehentlich archiviert wurde.</li>
-    <li><b>Endgültig löschen</b> entfernt eine einzelne Karte, <b>Archiv
-      leeren</b> alle auf einmal, jeweils samt Kommentaren. Das sind die
-      einzigen Aktionen der App, die wirklich Daten löschen — beide fragen
-      vorher nach. Was sie entfernen, steht natürlich weiterhin in der
-      Git-Historie.</li>
+      getippt werden, nur weil versehentlich archiviert wurde. Ein abgehaktes
+      Datum einer Serie ist danach wieder offen.</li>
+    <li><b>Endgültig löschen</b> entfernt einen einzelnen Eintrag — von einer
+      laufenden Serie nur dieses eine Datum. <b>Archiv leeren</b> entfernt alle
+      auf einmal, Karten samt Kommentaren und Dateien; laufende Serien bleiben
+      im Board. Beide fragen vorher nach. Was sie entfernen, steht weiterhin in
+      der Git-Historie.</li>
     <li>Die Suche durchsucht auch das Archiv, solange du auf dieser Seite
       bist.</li>
   </ul>
@@ -419,6 +491,48 @@ const DE = `
       gelesen markiert hat. <i>Als ungelesen markieren</i> macht es
       rückgängig.</li>
   </ul>
+</section>
+
+<section>
+  <h3>Dateien</h3>
+  <p>Jede Karte kann Dateien aufnehmen: Karte öffnen und <b>＋ Datei anhängen</b>
+  klicken, oder Dateien auf die geöffnete Karte ziehen. <b>📎 2</b> auf einer
+  Karte zeigt, wie viele es sind.</p>
+  <ul>
+    <li>Eine Datei wird hochgeladen, sobald du sie auswählst. Die anderen sehen
+      sie nach dem nächsten <b>Speichern</b>, wie jede andere Änderung.</li>
+    <li>Bilder und PDFs öffnen sich im Browser, alles andere wird
+      heruntergeladen.</li>
+    <li><b>Grenzen:</b> ${FILE_MAX} pro Datei, ${LIMITS.perCard} Dateien pro
+      Karte, ${LIMITS.perBoard.toLocaleString('de')} pro Board. Fotos über
+      ${PHOTO_MIN} werden vorher auf höchstens ${PHOTO.maxEdge} Pixel verkleinert —
+      ein abfotografierter Brief bleibt lesbar und braucht meist deutlich unter
+      1&nbsp;MB. Das Original wird nicht aufbewahrt; brauchst du es in voller Größe,
+      lege es woanders ab.</li>
+    <li>Dateien machen das Board nicht langsamer: es lädt nur ihre Liste, die
+      Datei selbst erst, wenn du sie öffnest.</li>
+    <li>Wer das Board öffnen kann, kann auch seine Dateien öffnen. Und Git
+      behält jede Fassung: eine entfernte Datei ist von der Karte verschwunden,
+      aber nicht aus der Historie des Daten-Repositories.</li>
+  </ul>
+  <h4>Wenn das Daten-Repository voll ist</h4>
+  <p>Wegen dieser Historie wächst das Daten-Repository immer nur. Bei
+  <b>${REPO_MAX}</b> ist Schluss mit Anhängen, das reicht für etwa 2.000 Fotos; ab
+  ${REPO_WARN} kommt eine Warnung, und die Einstellungen zeigen die aktuelle
+  Größe. Alles andere funktioniert weiter. Platz schafft ein Umzug in ein
+  frisches Repository, der die alte Historie zurücklässt:</p>
+  <ol>
+    <li>Alle speichern lassen, dann ein neues, leeres, <b>privates</b> Repository
+      anlegen und den aktuellen Stand hineinkopieren:
+      <pre><code>git clone git@github.com:&lt;du&gt;/kanban_data.git
+git clone git@github.com:&lt;du&gt;/kanban_data_2.git
+cp -R kanban_data/data kanban_data_2/
+cd kanban_data_2
+git add -A &amp;&amp; git commit -m "Neuanfang" &amp;&amp; git push origin HEAD:main</code></pre></li>
+    <li>Ein Token dafür erstellen, es als Board hinzufügen (siehe unten <i>Deine
+      Daten</i>) und allen den neuen Einladungslink schicken. Das alte Repository
+      behältst du, solange du seine Historie noch brauchst, oder löschst es.</li>
+  </ol>
 </section>
 
 <section>
@@ -481,8 +595,9 @@ git add -A &amp;&amp; git commit -m "Notizen" &amp;&amp; git push</code></pre>
   <p>Die App holt vor jedem Speichern den aktuellen Stand und führt ihn
   dreifach zusammen, Handarbeit und App-Änderungen vertragen sich also. Der
   Aufbau ist <code>data/config.yml</code>,
-  <code>data/cards/&lt;id&gt;.md</code> und
-  <code>data/comments/&lt;karten-id&gt;/&lt;id&gt;.md</code>; die README des
+  <code>data/cards/&lt;id&gt;.md</code>,
+  <code>data/comments/&lt;karten-id&gt;/&lt;id&gt;.md</code> und
+  <code>data/files/&lt;karten-id&gt;/&lt;name&gt;</code>; die README des
   Daten-Repositories beschreibt jedes Feld.</p>
 
   <h4>Die Daten ganz von GitHub fernhalten</h4>

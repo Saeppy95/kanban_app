@@ -102,8 +102,9 @@ export function isoWeek(ds) {
 }
 
 // ---------- recurrence ----------
-// A card with `repeat` recurs from its `date` until `until` (or forever).
-// `occurrences` lists the dates it falls on inside [from, to].
+// A card with `repeat` recurs from its `date` until `until` (or forever), except
+// on the dates in `except`. `occurrences` lists the dates it falls on inside
+// [from, to].
 
 export function occurrences(card, from, to) {
   const out = [];
@@ -134,10 +135,12 @@ export function occurrences(card, from, to) {
     }
   }
 
+  const except = card.except || [];
   let guard = 0;
   let cur = nth(n);
   while (cur <= stop && guard++ < 2000) {
-    if (cur >= from && !(card.repeat === 'weekdays' && weekdayIndex(cur) > 4)) out.push(cur);
+    if (cur >= from && !(card.repeat === 'weekdays' && weekdayIndex(cur) > 4)
+      && !except.includes(cur)) out.push(cur);
     cur = nth(++n);
   }
   return out;
@@ -166,8 +169,16 @@ export function lastOccurrence(card, onOrBefore) {
 
 export const isOccurrence = (card, ds) => occurrences(card, ds, ds).length > 0;
 
-// The date a card is "sorted by" — its next occurrence for repeating cards.
-export const effectiveDate = card => (card.repeat ? nextOccurrence(card) : null) || card.date || null;
+// The next iteration that is still to come: skips appointments ticked off in
+// advance, which are in the archive already.
+export function nextOpenOccurrence(card, from = todayStr()) {
+  let d = nextOccurrence(card, from);
+  while (d && isFiled(card, d)) d = nextOccurrence(card, addDays(d, 1));
+  return d;
+}
+
+// The date a card is "sorted by" — the next open iteration for repeating cards.
+export const effectiveDate = card => (card.repeat ? nextOpenOccurrence(card) : null) || card.date || null;
 
 // ---------- YAML subset ----------
 
@@ -372,7 +383,7 @@ export { isoNow };
 export function emptyCard(id = '') {
   return {
     id, title: '', type: 'todo', date: null, time: null, end: null, list: null,
-    urgency: null, clients: [], repeat: null, until: null, done: false, doneOn: [],
+    urgency: null, clients: [], repeat: null, until: null, except: [], done: false, doneOn: [],
     pinned: false, archived: null, created: null, author: '', body: '',
   };
 }
@@ -382,13 +393,18 @@ export function emptyCard(id = '') {
 // instead. Enforced in one place so hand-written files, the editor and the
 // merge all agree.
 //
-// A to-do is ticked in one of two ways: a one-off card with `done`, a repeating
-// one per iteration with `doneOn` (the dates that were ticked), so ticking this
-// Monday leaves next Monday open. Only the field that fits the card survives.
+// To-dos and appointments are ticked in one of two ways: a one-off card with
+// `done`, a repeating one per iteration with `doneOn` (the dates that were
+// ticked), so ticking this Monday leaves next Monday open. A ticked to-do stays
+// on the board; a ticked appointment is in the archive (see isFiled), so a
+// one-off one is always `done` *and* `archived`. An appointment that stops
+// repeating keeps its ticked dates: they are entries in the archive.
+//
 // Also fills fields that drafts written by older app versions do not have —
 // up to 0.4 a card had one `client` instead of a list of `clients`.
 export function normalizeCard(c) {
   if (!Array.isArray(c.doneOn)) c.doneOn = [];
+  if (!Array.isArray(c.except)) c.except = [];
   if (c.end === undefined) c.end = null;
   if (!Array.isArray(c.clients)) c.clients = c.client ? [String(c.client)] : [];
   delete c.client;
@@ -402,18 +418,27 @@ export function normalizeCard(c) {
   }
   if (!c.time || !c.end || c.end <= c.time) c.end = null;
   if (!c.repeat) c.until = null;
-  if (c.type !== 'todo') { c.done = false; c.doneOn = []; }
-  else if (c.repeat) c.done = false;
-  else c.doneOn = [];
+  if (c.repeat) {
+    c.done = false;
+    c.doneOn = c.doneOn.filter(d => !c.except.includes(d));
+  } else {
+    c.except = [];
+    c.doneOn = c.type === 'date' ? c.doneOn.filter(d => d !== c.date) : [];
+  }
+  if (c.type === 'info' || (c.type === 'date' && !c.archived)) c.done = false;
   return c;
 }
 
-// Is this card ticked for the given date? One-off to-dos ignore the date.
+// Is this card ticked for the given date? One-off cards ignore the date.
 export function isDoneOn(card, date) {
-  if (!card || card.type !== 'todo') return false;
+  if (!card || card.type === 'info') return false;
   if (card.repeat) return !!date && (card.doneOn || []).includes(date);
   return !!card.done;
 }
+
+// Ticking an appointment moves it to the archive — for a series just the ticked
+// iteration. Such an entry shows up nowhere else.
+export const isFiled = (card, date) => card.type === 'date' && isDoneOn(card, date);
 
 // "09:30" or "09:30–10:15"
 export const timeRange = card => (card.time ? (card.end ? `${card.time}–${card.end}` : card.time) : '');
@@ -447,7 +472,8 @@ export function parseCardFile(path, text) {
   c.repeat = c.date && REPEATS.includes(repeat) ? repeat : null;
   const until = v('until');
   c.until = c.repeat && isDateStr(until) ? String(until) : null;
-  c.done = c.type === 'todo' && v('done') === true;
+  c.except = parseDateList(fields.except);
+  c.done = v('done') === true;
   c.doneOn = parseDateList(fields.done_on);
   c.pinned = v('pinned') === true;
   const archived = v('archived');
@@ -460,6 +486,8 @@ export function parseCardFile(path, text) {
   return normalizeCard(c);
 }
 
+const dateList = list => [...new Set(list || [])].filter(isDateStr).sort();
+
 export function serializeCard(card) {
   const L = ['---', `title: ${yamlScalar(card.title || 'Untitled')}`];
   L.push(`type: ${TYPES.includes(card.type) ? card.type : 'todo'}`);
@@ -470,6 +498,8 @@ export function serializeCard(card) {
     if (card.repeat && REPEATS.includes(card.repeat)) {
       L.push(`repeat: ${card.repeat}`);
       if (card.until) L.push(`until: ${card.until}`);
+      const except = dateList(card.except);
+      if (except.length) L.push(`except: [${except.join(', ')}]`);
     }
   } else if (card.list) {
     L.push(`list: ${yamlScalar(card.list)}`);
@@ -481,10 +511,13 @@ export function serializeCard(card) {
   const clients = card.clients || [];
   if (clients.length === 1) L.push(`client: ${yamlScalar(clients[0])}`);
   else if (clients.length > 1) L.push(`client: [${clients.map(flowItem).join(', ')}]`);
-  if (card.type === 'todo') {
-    const ticked = [...new Set(card.doneOn || [])].filter(isDateStr).sort();
-    if (card.repeat && card.date) { if (ticked.length) L.push(`done_on: [${ticked.join(', ')}]`); }
-    else if (card.done) L.push('done: true');
+  const series = !!(card.repeat && card.date);
+  const ticked = dateList(card.doneOn);
+  if (ticked.length && (card.type === 'date' || (card.type === 'todo' && series))) {
+    L.push(`done_on: [${ticked.join(', ')}]`);
+  }
+  if (card.done && !series && (card.type === 'todo' || (card.type === 'date' && card.archived))) {
+    L.push('done: true');
   }
   if (card.type === 'info' && card.pinned) L.push('pinned: true');
   if (card.archived) L.push(`archived: ${yamlScalar(card.archived)}`);
@@ -554,8 +587,7 @@ export function contrastOn(hex) {
   return (0.299 * r + 0.587 * g + 0.114 * b) > 150 ? '#1b2430' : '#fff';
 }
 
-export function b64EncodeUtf8(str) {
-  const bytes = new TextEncoder().encode(str);
+export function b64EncodeBytes(bytes) {
   let bin = '';
   for (let i = 0; i < bytes.length; i += 0x8000) {
     bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
@@ -563,8 +595,9 @@ export function b64EncodeUtf8(str) {
   return btoa(bin);
 }
 
-export function b64DecodeUtf8(b64) {
-  const bin = atob(String(b64 || '').replace(/\s/g, ''));
-  const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
-  return new TextDecoder().decode(bytes);
-}
+export const b64EncodeUtf8 = str => b64EncodeBytes(new TextEncoder().encode(str));
+
+export const b64DecodeBytes = b64 =>
+  Uint8Array.from(atob(String(b64 || '').replace(/\s/g, '')), c => c.charCodeAt(0));
+
+export const b64DecodeUtf8 = b64 => new TextDecoder().decode(b64DecodeBytes(b64));

@@ -9,8 +9,9 @@ import { initToolbar } from './toolbar.js';
 import { initSettings, openSettings } from './settings.js';
 import { initHelp } from './help.js';
 import { initProjects } from './projects.js';
+import { uploadsRunning } from './attachments.js';
 import { toast } from './ui.js';
-import { t, lang, setLang, LANGS } from './i18n.js';
+import { t, errText, lang, setLang, LANGS } from './i18n.js';
 import { APP_VERSION, CHANGELOG_URL } from './version.js';
 import { b64DecodeUtf8, lsGet, lsSet, uid, esc } from './util.js';
 
@@ -65,23 +66,18 @@ function switchView(name, updateHash = true) {
 
 // ---------- top bar ----------
 
-function errMessage(e) {
-  const key = 'err.' + (e && e.code ? e.code : 'api');
-  const msg = t(key, { at: e && e.resetAt ? e.resetAt : '' });
-  return msg === key ? (e && e.message ? e.message : String(e)) : msg.trim();
-}
-
 function updateChrome() {
   const saveBtn = document.getElementById('save-btn');
   const n = store.changes().length;
-  if (store.saving) {
-    saveBtn.textContent = t('top.saving');
+  if (store.saving || uploadsRunning()) {
+    // a file that is still on its way would miss the commit
+    saveBtn.textContent = t(store.saving ? 'top.saving' : 'top.uploading');
     saveBtn.disabled = true;
   } else {
     saveBtn.textContent = n ? t('top.save_n', { n }) : t('top.save');
     saveBtn.disabled = n === 0;
   }
-  saveBtn.classList.toggle('attention', n > 0 && !store.saving);
+  saveBtn.classList.toggle('attention', !saveBtn.disabled);
   document.getElementById('sync-dot').hidden = !store.syncing;
   updateBanner();
 }
@@ -143,10 +139,10 @@ async function doSave() {
     toast(r.nothing ? t('toast.nothing') : t('toast.saved', { sha: r.sha.slice(0, 7) }), 'ok');
   } catch (e) {
     if (['no-token', 'config', 'demo'].includes(e.code)) {
-      toast(errMessage(e), 'err');
+      toast(errText(e), 'err');
       if (e.code !== 'demo') openSettings('data');
     } else {
-      toast(errMessage(e) || t('toast.save_failed'), 'err');
+      toast(errText(e) || t('toast.save_failed'), 'err');
     }
   }
 }
@@ -178,7 +174,8 @@ function boot() {
   window.addEventListener('kb:lang', relabel);
 
   store.on('change', updateChrome);
-  store.on('error', e => toast(errMessage(e), 'err', 6000));
+  store.on('error', e => toast(errText(e), 'err', 6000));
+  store.on('lost-files', names => toast(t('files.lost', { names: names.join(', ') }), 'err', 15000));
   store.on('merged', rep => {
     if (rep.conflicts.length) {
       const list = rep.conflicts.slice(0, 3).join(' · ') + (rep.conflicts.length > 3 ? ' …' : '');
@@ -190,6 +187,8 @@ function boot() {
 
   // the draft write is debounced — make sure the last edit survives a quick close
   window.addEventListener('pagehide', () => { if (store._hasDraft) store._persistDraftNow(); });
+  // …but a file that is still being uploaded would not
+  window.addEventListener('beforeunload', e => { if (uploadsRunning()) e.preventDefault(); });
 
   // keep long-lived tabs fresh
   const maybeRefresh = () => {
@@ -211,7 +210,7 @@ function boot() {
   // one-time "what's new" notice after an app update (not on a first visit)
   const last = lsGet('kb:version');
   if (last && last !== APP_VERSION) {
-    setTimeout(() => toast(t('toast.updated', { v: APP_VERSION }), 'info', 9000, CHANGELOG_URL), 800);
+    setTimeout(() => toast(t('toast.updated', { v: APP_VERSION }), 'info', 9000, { href: CHANGELOG_URL }), 800);
   }
   lsSet('kb:version', APP_VERSION);
 

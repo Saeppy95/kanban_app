@@ -19,7 +19,7 @@ describe('a weekly to-do shows this week’s iteration with its own date');
 reset({ w: WOCHENPLAN });
 eq(entries('w'), [['mon', '2026-10-05', false]], 'Monday column, dated 5 Oct — not the first iteration (3 Aug)');
 eq(Q.dueStatus(Q.boardEntriesOf(store.cards.w)[0]), 'overdue', 'missed this Monday: red');
-store.toggleDone('w', '2026-10-05');
+store.setDone('w', '2026-10-05', true);
 eq(entries('w'), [['mon', '2026-10-05', true]], 'ticked: stays visible, struck through, until Sunday');
 eq(Q.dueStatus(Q.boardEntriesOf(store.cards.w)[0]), '', 'a ticked iteration is never coloured');
 setToday('2026-10-12');
@@ -32,7 +32,7 @@ reset({ d: { title: 'Medikamente stellen', date: '2026-09-01', repeat: 'daily' }
 eq(entries('d').map(e => e[0]), ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'], 'one chip per weekday');
 eq(entries('d').map(e => e[1]), ['2026-10-05', '2026-10-06', '2026-10-07', '2026-10-08', '2026-10-09', '2026-10-10', '2026-10-11'],
   'each chip carries its own date');
-store.toggleDone('d', '2026-10-07');
+store.setDone('d', '2026-10-07', true);
 eq(entries('d').filter(e => e[2]).map(e => e[0]), ['wed'], 'ticking Wednesday ticks only Wednesday');
 eq(Q.boardEntriesOf(store.cards.d).map(Q.dueStatus),
   ['overdue', 'overdue', '', 'overdue', 'overdue', 'today', ''], 'colours per iteration');

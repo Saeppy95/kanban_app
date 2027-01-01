@@ -39,28 +39,28 @@ eq([store.changes().length, store._hasDraft], [0, false], 'an identical outcome 
 describe('merge: ticks on a series');
 const W = { title: 'Wochenplan', date: '2026-08-03', repeat: 'weekly' };
 reset({ w: { ...W, doneOn: ['2026-09-28'] } });
-store.toggleDone('w', '2026-10-05');                              // Anna ticks this week
+store.setDone('w', '2026-10-05', true);                           // Anna ticks this week
 rep = store._mergeIntoDraft(snapshot('sha1', { w: { ...W, doneOn: ['2026-09-21', '2026-09-28'] } }));   // Bea ticked an older one
 eq([store.cards.w.doneOn, rep.conflicts], [['2026-09-21', '2026-09-28', '2026-10-05'], []],
   'two people ticking different days both keep their tick, no conflict');
 
 reset({ w: { ...W, doneOn: ['2026-09-28', '2026-10-05'] } });
-store.toggleDone('w', '2026-10-05');                              // unticked here
+store.setDone('w', '2026-10-05', false);                          // unticked here
 store._mergeIntoDraft(snapshot('sha1', { w: { ...W, doneOn: ['2026-09-21', '2026-09-28', '2026-10-05'] } }));
 eq(store.cards.w.doneOn, ['2026-09-21', '2026-09-28'], 'an untick survives a remote tick of another day');
 
 reset({ w: { ...W, doneOn: ['2026-10-05'] } });
-store.toggleDone('w', '2026-09-28');
+store.setDone('w', '2026-09-28', true);
 store._mergeIntoDraft(snapshot('sha1', { w: { ...W, doneOn: [] } }));   // unticked remotely
 eq(store.cards.w.doneOn, ['2026-09-28'], 'a remote untick is adopted');
 
 reset({ w: { ...W } });
-store.toggleDone('w', '2026-10-05');
+store.setDone('w', '2026-10-05', true);
 store._mergeIntoDraft(snapshot('sha1', { w: { ...W, doneOn: ['2026-10-05'] } }));
 eq([store.cards.w.doneOn, store.changes().length], [['2026-10-05'], 0], 'both ticking the same day is one tick and nothing to save');
 
 reset({ w: { ...W } });
-store.toggleDone('w', '2026-10-05');
+store.setDone('w', '2026-10-05', true);
 store._mergeIntoDraft(snapshot('sha1', { w: { ...W, repeat: null } }));   // remote turned it into a one-off
 eq([store.cards.w.repeat, store.cards.w.doneOn, store.cards.w.done], [null, [], false],
   'a series turned into a one-off remotely does not keep stray ticks');

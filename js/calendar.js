@@ -8,7 +8,7 @@
 
 import { store } from './store.js';
 import { entriesForDate } from './query.js';
-import { commentChipHtml } from './labels.js';
+import { cardStats, countChipsHtml } from './labels.js';
 import { openCard, createCard } from './card.js';
 import { t, weekdayShort, fmtMonthYear, fmtDate, fmtDateLong, fmtDayShort } from './i18n.js';
 import {
@@ -18,7 +18,7 @@ import {
 const MODES = ['month', 'week', 'day'];
 
 let root = null;
-let stats = new Map();   // store.commentStats(), refreshed on every render
+let stats = null;   // cardStats(), refreshed on every render
 
 const anchor = () => store.view.calAnchor || todayStr();
 const mode = () => (MODES.includes(store.view.calMode) ? store.view.calMode : 'month');
@@ -74,7 +74,7 @@ function entryHtml(e, big = false) {
     ${dotsHtml(card.clients)}
     ${time ? `<time>${esc(time)}</time>` : ''}
     <span class="cal-title">${esc(card.title || '—')}</span>
-    ${commentChipHtml(card, stats)}
+    ${countChipsHtml(card, stats)}
     ${big && names ? `<span class="cal-client">${esc(names)}</span>` : ''}
   </button>`;
 }
@@ -135,7 +135,7 @@ function dayGrid(a, today) {
 
 function render() {
   if (!root) return;
-  stats = store.commentStats();
+  stats = cardStats();
   const a = anchor();
   const today = todayStr();
   const m = mode();

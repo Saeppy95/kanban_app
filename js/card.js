@@ -1,5 +1,5 @@
-// card.js — the card editor: every property of a card, its comments, and the
-// delete action. Opened from both views.
+// card.js — the card editor: every property of a card, its files and comments,
+// and the delete action. Opened from every view.
 //
 // A repeating card is opened *at one iteration* (the chip or calendar entry
 // that was clicked). The editor names that iteration, and its "done" box ticks
@@ -10,23 +10,41 @@ import { openModal, confirmDialog, toast } from './ui.js';
 import { askWho } from './who.js';
 import { renderMarkdown } from './markdown.js';
 import { createRichEditor } from './richtext.js';
+import { startAtMidnight } from './timefield.js';
+import { filesSection } from './attachments.js';
 import { t, fmtStamp, fmtDate, fmtDateLong } from './i18n.js';
 import {
-  TYPES, URGENCIES, REPEATS, esc, todayStr, isDateStr,
-  nextOccurrence, isOccurrence, isDoneOn, effectiveDate,
+  TYPES, URGENCIES, REPEATS, esc, todayStr, isDateStr, isoNow, emptyCard,
+  nextOpenOccurrence, isOccurrence, isDoneOn, isFiled, effectiveDate,
 } from './util.js';
+
+// Ticks or unticks one entry: the iteration of `date`, or a one-off card. A
+// ticked appointment leaves the board, so the message says where it went and
+// when the series goes on, and can take it back.
+export function setTicked(id, date, done) {
+  store.setDone(id, date, done);
+  const card = store.cards[id];
+  if (!card || !done || card.type !== 'date') return;
+  const next = card.repeat ? nextOpenOccurrence(card) : null;
+  const vars = { title: card.title || '—', date: fmtDate(date), next: fmtDate(next) };
+  toast(t(next ? 'toast.appt_done_next' : 'toast.appt_done', vars), 'ok', 7000,
+    { action: { label: t('common.undo'), run: () => store.setDone(id, date, false) } });
+}
+
+// The done box is there for to-dos and for appointments that exist and are not
+// archived as a whole — those have "Reactivate" instead.
+const tickable = (card, isNew) => card.type === 'todo' || (card.type === 'date' && !isNew && !card.archived);
 
 const opt = (v, label, sel) => `<option value="${esc(v)}"${sel ? ' selected' : ''}>${esc(label)}</option>`;
 
+// (what depends on the repetition is filled in by syncNext)
 function formHtml(card, isNew, occ) {
   const custom = store.customLists();
   const info = card.type === 'info';
   const noDate = info || !card.date;
-  const series = !!card.repeat && !noDate;
   return `
   <form class="card-form" novalidate>
-    <p class="occ-banner"${series && occ && !isNew ? '' : ' hidden'}>↻ <span class="occ-text">${
-      occ ? esc(t('card.occurrence', { date: fmtDateLong(occ) })) : ''}</span></p>
+    <p class="occ-banner" hidden>↻ <span class="occ-text"></span></p>
 
     <label class="field">
       <span>${esc(t('card.title'))}</span>
@@ -44,7 +62,7 @@ function formHtml(card, isNew, occ) {
     <p class="hint info-hint"${info ? '' : ' hidden'}>${esc(t('card.info_hint'))}</p>
 
     <div class="field date-block"${info ? ' hidden' : ''}>
-      <span class="f-date-label">${esc(t(series ? 'card.series_start' : 'card.date'))}</span>
+      <span class="f-date-label"></span>
       <div class="row">
         <input class="f-date" type="date" value="${esc(card.date || '')}"${noDate ? ' disabled' : ''}>
         <label class="time-wrap"><small>${esc(t('card.time_from'))}</small>
@@ -108,10 +126,13 @@ function formHtml(card, isNew, occ) {
       <div class="f-body"></div>
     </div>
 
-    <label class="check f-done-wrap${card.type === 'todo' ? '' : ' hidden'}">
-      <input class="f-done" type="checkbox"${isDoneOn(card, occ) ? ' checked' : ''}>
-      <span class="f-done-label">${esc(series && occ ? t('card.done_on', { date: fmtDate(occ, true) }) : t('card.done'))}</span>
-    </label>
+    <div class="f-done-wrap${tickable(card, isNew) ? '' : ' hidden'}">
+      <label class="check">
+        <input class="f-done" type="checkbox"${isDoneOn(card, occ) ? ' checked' : ''}>
+        <span class="f-done-label"></span>
+      </label>
+      <small class="hint f-done-hint"></small>
+    </div>
 
     <p class="card-meta">
       ${card.author ? `${esc(t('card.author'))}: <b>${esc(card.author)}</b>` : ''}
@@ -184,25 +205,28 @@ function commentsHtml(cardId) {
 // ---------- the editor ----------
 
 function openEditor(card, { isNew = false, occ: openedAt = null } = {}) {
-  const draft = { ...card, doneOn: [...(card.doneOn || [])] };
+  const draft = { ...card };
   let occ = openedAt;   // the iteration this editor is about (repeating cards)
+  let files = null;
   const m = openModal({
     title: isNew ? t('card.new') : t('card.edit'),
     size: 'wide',
-    body: formHtml(draft, isNew, occ) + (isNew ? '' : commentsHtml(draft.id)),
+    body: `${formHtml(draft, isNew, occ)}<div class="f-files"></div>${isNew ? '' : commentsHtml(draft.id)}`,
     footer: `
-      ${isNew ? '' : `<button class="btn danger f-delete">${esc(t('card.delete'))}</button>`}
+      ${isNew ? '' : `<button class="btn danger f-delete">${esc(t(card.repeat ? 'card.delete_series' : 'card.delete'))}</button>`}
       ${isNew ? '' : (draft.archived
         ? `<button class="btn f-unarchive">${esc(t('archive.restore'))}</button>`
-        : `<button class="btn f-archive">${esc(t('card.archive'))}</button>`)}
+        : `<button class="btn f-archive">${esc(t(card.repeat ? 'card.archive_series' : 'card.archive'))}</button>`)}
       ${isNew ? '' : `<button class="btn f-duplicate">${esc(t('card.duplicate'))}</button>`}
       <span class="spacer"></span>
       <button class="btn f-cancel">${esc(t('card.cancel'))}</button>
       <button class="btn primary f-save">${esc(isNew ? t('card.add') : t('card.save'))}</button>`,
     closeOnScrim: false,
+    onClose: () => files?.close(),
   });
 
   const $ = s => m.body.querySelector(s);
+  files = filesSection($('.f-files'), m, isNew ? null : draft.id);
   const notes = createRichEditor($('.f-body'), draft.body || '', { placeholder: t('card.body_ph') });
   const err = $('.form-error');
   const showErr = msg => {
@@ -221,14 +245,16 @@ function openEditor(card, { isNew = false, occ: openedAt = null } = {}) {
     $('.f-pin-hint').hidden = !info;
     $('.f-urgency-wrap').hidden = info;
     $('.two-col').classList.toggle('one-col', info);
-    $('.f-done-wrap').classList.toggle('hidden', draft.type !== 'todo');
-    if (draft.type !== 'todo') $('.f-done').checked = false;
+    $('.f-done-wrap').classList.toggle('hidden', !tickable(draft, isNew));
+    // ticks mean something else in another category; the card's own keeps its state
+    $('.f-done').checked = draft.type === card.type && isDoneOn(card, occ);
     if (!info) $('.f-pin').checked = false;
     if (info) { $('.f-nodate').checked = true; $('.f-urgency').value = ''; }
     syncDate();
   };
   m.body.querySelectorAll('.f-type button').forEach(b => {
     b.addEventListener('click', () => {
+      if (draft.type === b.dataset.v) return;
       draft.type = b.dataset.v;
       m.body.querySelectorAll('.f-type button').forEach(x => x.classList.toggle('on', x === b));
       syncType();
@@ -250,38 +276,43 @@ function openEditor(card, { isNew = false, occ: openedAt = null } = {}) {
     if (noDate) { $('.f-date').value = ''; $('.f-time').value = ''; }
     else if (!$('.f-date').value) $('.f-date').value = todayStr();
     syncTime();
-    syncNext();
+    syncRule();
   };
-  // Keeps everything that depends on the series rule in step: the "next on"
-  // hint, the labels, and which iteration the done box refers to. If an edit
-  // means the opened iteration no longer exists, the box moves to the next one.
+  // The series as the form describes it right now, or null for a one-off card.
+  const series = () => {
+    const date = $('.f-date').value, repeat = $('.f-repeat').value;
+    return !$('.f-nodate').checked && repeat && isDateStr(date)
+      ? { ...draft, date, repeat, until: $('.f-until').value || null } : null;
+  };
+  // Everything that depends on the repetition: the "next on" hint, the labels
+  // and what the done box refers to.
   const syncNext = () => {
-    const rep = $('.f-nodate').checked || draft.type === 'info' ? '' : $('.f-repeat').value;
-    m.body.querySelector('.until-wrap').classList.toggle('hidden', !rep);
-    const d = $('.f-date').value;
-    const rule = { date: d, repeat: rep, until: $('.f-until').value || null };
-    const hint = $('.f-next');
-    if (rep && isDateStr(d)) {
-      const n = nextOccurrence(rule);
-      hint.textContent = n ? t('card.occurs_next', { date: fmtDateLong(n) }) : '—';
-      if (!occ || !isOccurrence(rule, occ)) {
-        occ = nextOccurrence(rule) || d;
-        $('.f-done').checked = draft.doneOn.includes(occ);
-      }
-    } else {
-      hint.textContent = '';
-    }
-    const series = !!rep && isDateStr(d);
-    $('.f-date-label').textContent = t(series ? 'card.series_start' : 'card.date');
-    $('.f-done-label').textContent = series && occ ? t('card.done_on', { date: fmtDate(occ, true) }) : t('card.done');
-    $('.occ-banner').hidden = !(series && occ && !isNew);
+    const rule = series();
+    const next = rule && nextOpenOccurrence(rule);
+    m.body.querySelector('.until-wrap').classList.toggle('hidden', !$('.f-repeat').value);
+    $('.f-next').textContent = !rule ? '' : next ? t('card.occurs_next', { date: fmtDateLong(next) }) : '—';
+    $('.f-date-label').textContent = t(rule ? 'card.series_start' : 'card.date');
+    $('.f-done-label').textContent = rule && occ ? t('card.done_on', { date: fmtDate(occ, true) }) : t('card.done');
+    $('.f-done-hint').textContent = draft.type === 'date' ? t(rule ? 'card.done_hint_series' : 'card.done_hint') : '';
+    $('.occ-banner').hidden = !(rule && occ && !isNew);
     if (occ) $('.occ-text').textContent = t('card.occurrence', { date: fmtDateLong(occ) });
   };
+  // If an edit of the rule means the opened iteration no longer exists, the
+  // done box moves on to the next one.
+  const syncRule = () => {
+    const rule = series();
+    if (rule && !(occ && isOccurrence(rule, occ))) {
+      occ = nextOpenOccurrence(rule) || rule.date;
+      $('.f-done').checked = isDoneOn(rule, occ);
+    }
+    syncNext();
+  };
   $('.f-nodate').addEventListener('change', syncDate);
-  $('.f-repeat').addEventListener('change', syncNext);
-  $('.f-date').addEventListener('change', syncNext);
-  $('.f-until').addEventListener('change', syncNext);
+  $('.f-repeat').addEventListener('change', syncRule);
+  $('.f-date').addEventListener('change', syncRule);
+  $('.f-until').addEventListener('change', syncRule);
   $('.f-time').addEventListener('input', syncTime);
+  const undoPresets = ['.f-time', '.f-end'].map(s => startAtMidnight($(s)));
   syncNext();
 
   // --- clients ---
@@ -351,6 +382,7 @@ function openEditor(card, { isNew = false, occ: openedAt = null } = {}) {
 
   // --- collect + validate ---
   const collect = () => {
+    undoPresets.forEach(undo => undo());
     const info = draft.type === 'info';
     const noDate = info || $('.f-nodate').checked;
     const out = {
@@ -369,22 +401,19 @@ function openEditor(card, { isNew = false, occ: openedAt = null } = {}) {
     };
     if (!out.repeat) out.until = null;
     if (!out.time) out.end = null;
-    // the done box: the whole card for a one-off to-do, one iteration for a series
-    const ticked = draft.type === 'todo' && $('.f-done').checked;
-    if (out.repeat) {
-      const days = new Set(draft.doneOn);
-      if (occ) { if (ticked) days.add(occ); else days.delete(occ); }
-      out.doneOn = [...days].sort();
-      out.done = false;
-    } else {
-      out.done = ticked;
-      out.doneOn = [];
-    }
     if (!out.title) return { error: t('card.title_required') };
     if (!noDate && !isDateStr(out.date)) return { error: t('card.date_required') };
     if (noDate && !out.list) return { error: t('card.list_required') };
     if (out.end && out.end <= out.time) return { error: t('card.end_before_start') };
     return { value: out };
+  };
+  // The done box is applied after the fields, by the store: it stands for the
+  // whole card or for one iteration, and files an appointment in the archive.
+  const write = (id, value) => {
+    store.updateCard(id, value);
+    const now = store.cards[id];
+    const ticked = $('.f-done').checked;
+    if (now && tickable(now, isNew) && ticked !== isDoneOn(now, occ)) setTicked(id, occ, ticked);
   };
 
   m.foot.querySelector('.f-cancel').addEventListener('click', () => m.close());
@@ -392,18 +421,22 @@ function openEditor(card, { isNew = false, occ: openedAt = null } = {}) {
     const r = collect();
     if (r.error) { showErr(r.error); return; }
     if (isNew) {
-      store.newCard({ ...r.value, created: draft.created, author: draft.author });
+      const { id } = store.newCard({ ...r.value, created: draft.created, author: draft.author });
+      write(id, {});
+      files.attachTo(id);
       toast(t('toast.card_added'), 'ok', 2000);
     } else {
-      store.updateCard(draft.id, r.value);
+      write(draft.id, r.value);
     }
     m.close();
   });
   m.foot.querySelector('.f-archive')?.addEventListener('click', () => {
     const r = collect();
-    if (!r.error) store.updateCard(draft.id, r.value);   // keep edits made in this session
-    store.archiveCard(draft.id);
-    toast(t('toast.card_archived', { title: draft.title || '—' }), 'ok');
+    if (!r.error) write(draft.id, r.value);   // keep edits made in this session
+    if (!store.cards[draft.id]?.archived) {   // ticking may have done it already
+      store.archiveCard(draft.id);
+      toast(t('toast.card_archived', { title: draft.title || '—' }), 'ok');
+    }
     m.close();
   });
   // The copy gets what is on screen: edits made here are saved to this card
@@ -413,7 +446,7 @@ function openEditor(card, { isNew = false, occ: openedAt = null } = {}) {
     if (r.error) { showErr(r.error); return; }
     const who = await askWho('card');
     if (!who) return;
-    store.updateCard(draft.id, r.value);
+    write(draft.id, r.value);
     const copy = store.duplicateCard(draft.id, who);
     m.close();
     toast(t('toast.card_duplicated', { title: copy.title }), 'ok', 2500);
@@ -425,7 +458,8 @@ function openEditor(card, { isNew = false, occ: openedAt = null } = {}) {
     m.close();
   });
   m.foot.querySelector('.f-delete')?.addEventListener('click', async () => {
-    if (!await confirmDialog(t('card.delete_confirm', { title: draft.title || '—' }))) return;
+    const question = card.repeat ? 'card.delete_series_confirm' : 'card.delete_confirm';
+    if (!await confirmDialog(t(question, { title: draft.title || '—' }))) return;
     store.deleteCard(draft.id);
     toast(t('toast.card_deleted'), 'ok', 2000);
     m.close();
@@ -436,13 +470,14 @@ function openEditor(card, { isNew = false, occ: openedAt = null } = {}) {
   return m;
 }
 
-// `date` is the iteration that was clicked. Without one (archive, search…) a
-// repeating card opens at its next iteration.
+// `date` is the iteration that was clicked. Without one a repeating card opens
+// at its next iteration.
 export function openCard(id, date = null) {
   const card = store.cards[id];
   if (!card) return;
   let occ = card.date || null;
-  if (card.repeat) occ = date && isOccurrence(card, date) ? date : effectiveDate(card);
+  // (a ticked appointment keeps its date even if the series has moved since)
+  if (card.repeat) occ = date && (isOccurrence(card, date) || isFiled(card, date)) ? date : effectiveDate(card);
   openEditor(card, { occ });
 }
 
@@ -451,12 +486,6 @@ export function openCard(id, date = null) {
 export async function createCard(prefill = {}) {
   const who = await askWho('card');
   if (!who) return;
-  const base = {
-    title: '', type: 'todo', date: null, time: null, end: null, list: null,
-    urgency: null, clients: [], repeat: null, until: null, done: false, doneOn: [],
-    created: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
-    author: who, body: '', ...prefill,
-  };
-  openEditor(base, { isNew: true });
+  openEditor({ ...emptyCard(), created: isoNow(), author: who, ...prefill }, { isNew: true });
 }
 

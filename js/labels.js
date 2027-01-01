@@ -1,6 +1,6 @@
-// labels.js — the small badges every view shows for a card: its clients and
-// its comment count. Shared by the board, the calendar and the archive so the
-// three never drift apart.
+// labels.js — the small badges every view shows for a card: its clients, its
+// files and its comment count. Shared by the board, the calendar and the
+// archive so the three never drift apart.
 
 import { store } from './store.js';
 import { t } from './i18n.js';
@@ -21,9 +21,22 @@ export function clientStripe(clients) {
     .map((c, i) => `${c} ${(i * step).toFixed(2)}% ${((i + 1) * step).toFixed(2)}%`).join(', ')})`;
 }
 
-// "💬 3" — red on an info card while one of its comments is unread.
-// `stats` is store.commentStats(), computed once per render.
-export function commentChipHtml(card, stats) {
+// What countChipsHtml needs, collected once per render instead of per card.
+export const cardStats = () => ({ comments: store.commentStats(), files: store.attachmentCounts() });
+
+// "📎 2 💬 3"
+export const countChipsHtml = (card, stats) => filesChipHtml(card, stats.files) + commentChipHtml(card, stats.comments);
+
+function filesChipHtml(card, counts) {
+  const n = counts.get(card.id);
+  if (!n) return '';
+  const title = esc(t('files.count', { n }));
+  return `<span class="chip chip-files" title="${title}"
+    aria-label="${title}"><span aria-hidden="true">📎</span> ${n}</span>`;
+}
+
+// red on an info card while one of its comments is unread
+function commentChipHtml(card, stats) {
   const st = stats.get(card.id);
   if (!st || !st.total) return '';
   const unread = card.type === 'info' ? st.unread : 0;

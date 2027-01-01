@@ -18,6 +18,7 @@ const STRINGS = {
     'top.save': 'Save',
     'top.save_n': 'Save ({n})',
     'top.saving': 'Saving…',
+    'top.uploading': 'Uploading…',
     'top.settings': 'Settings',
     'top.help': 'Help',
     'top.filter': 'Filter',
@@ -85,8 +86,10 @@ const STRINGS = {
     'card.author': 'Created by',
     'card.done': 'Completed',
     'card.delete': 'Delete card',
+    'card.delete_series': 'Delete series',
     'card.duplicate': 'Duplicate',
-    'card.delete_confirm': 'Delete “{title}” and all its comments?',
+    'card.delete_confirm': 'Delete “{title}” with all its comments and files?',
+    'card.delete_series_confirm': 'Delete the whole series “{title}”? All its dates go, including those in the archive, with its comments and files.',
     'card.save': 'Save card',
     'card.add': 'Add card',
     'card.cancel': 'Cancel',
@@ -100,9 +103,12 @@ const STRINGS = {
     'card.time_to': 'to',
     'card.end_before_start': 'The end time must be after the start time.',
     'card.series_start': 'First date of the series',
-    'card.occurrence': 'You opened the iteration of {date}. Ticking it off leaves every other iteration open; notes and comments belong to the whole series.',
+    'card.occurrence': 'You opened the iteration of {date}. Ticking it off leaves every other iteration open; notes, files and comments belong to the whole series.',
     'card.done_on': 'Done on {date}',
+    'card.done_hint': 'A completed appointment moves to the archive.',
+    'card.done_hint_series': 'Only this appointment moves to the archive, the others of the series stay.',
     'card.tick': 'Tick off',
+    'card.tick_appt': 'Tick off — moves to the archive',
     'card.untick': 'Mark as not done',
 
     'rte.toolbar': 'Formatting',
@@ -146,6 +152,26 @@ const STRINGS = {
     'comments.placeholder': 'Write a comment…',
     'comments.add': 'Add comment',
     'comments.delete_confirm': 'Delete this comment?',
+
+    'files.title': 'Files',
+    'files.count': '{n} file(s)',
+    'files.add': '＋ Attach file',
+    'files.hint': 'Up to {max} per file. Large photos are scaled down automatically.',
+    'files.uploading': 'uploading…',
+    'files.loading': 'Loading…',
+    'files.download': 'Download',
+    'files.remove': 'Remove file',
+    'files.remove_confirm': 'Remove “{name}” from this card?',
+    'files.failed': 'Not attached: {names}. {why}',
+    'files.refused.too_big': 'Files can be {max} at most.',
+    'files.refused.card_full': 'A card holds {n} files at most.',
+    'files.refused.board_full': 'A board holds {n} files at most. Remove some you no longer need first.',
+    'files.refused.repo_full': 'The data repository has reached its limit of {max}. Help → Files says what to do.',
+    'files.refused.empty': 'The file is empty.',
+    'files.unreadable': 'The file could not be read.',
+    'files.gone': 'This file no longer exists.',
+    'files.lost': 'No longer on GitHub because they waited too long to be saved — please attach again: {names}',
+    'files.nearly_full': 'The data repository is filling up: {size} of {max}. Help → Files says what to do.',
 
     'who.title': 'Who are you?',
     'who.hint_card': 'Pick your name — it is stored on the card.',
@@ -221,6 +247,7 @@ const STRINGS = {
     'settings.lists_hint': 'The seven weekday columns are built in. Cards without a date live in the other lists.',
     'settings.data': 'Data source',
     'settings.data_hint': 'One data repository = one board.',
+    'settings.usage': 'Files on this board: {n} ({size}). The data repository takes up {repo} of {max} at most, deleted files included.',
     'settings.add': 'Add',
     'settings.remove': 'Remove',
     'settings.rename': 'Rename',
@@ -299,21 +326,28 @@ const STRINGS = {
     'card.pin_hint': 'Pinned cards stay at the top of their list, whatever the sorting says.',
     'card.info_hint': 'Info cards have no date and no urgency — they live in one of your lists.',
     'card.archive': 'Archive',
+    'card.archive_series': 'Archive series',
     'card.archived_on': 'Archived on {date}',
 
     'archive.title': 'Archive',
-    'archive.lead': 'Cards you have put aside, grouped by the month they were due. Nothing here shows up on the board or in the calendar.',
+    'archive.lead': 'Cards you have put aside and appointments that are done, grouped by the month they were due. Nothing here shows up on the board or in the calendar.',
     'archive.empty': 'The archive is empty.',
     'archive.nodate': 'Without a date',
     'archive.restore': 'Reactivate',
     'archive.delete': 'Delete permanently',
-    'archive.delete_confirm': 'Delete “{title}” and its comments for good? This cannot be undone.',
+    'archive.delete_confirm': 'Delete “{title}” with its comments and files for good? This cannot be undone.',
+    'archive.delete_iteration_confirm': 'Delete “{title}” of {date} for good? The rest of the series stays.',
+    'archive.iteration': 'One appointment of a series, done',
     'archive.clear': 'Empty the archive',
-    'archive.clear_confirm': 'Delete all {n} archived card(s) and their comments for good? This cannot be undone — reactivate anything you still need first.',
+    'archive.clear_confirm': 'Delete all {n} entries for good, cards with their comments and files? This cannot be undone — reactivate anything you still need first. Series that are still running stay.',
 
     'toast.card_archived': '“{title}” moved to the archive.',
     'toast.card_restored': '“{title}” is back on the board.',
-    'toast.archive_cleared': '{n} card(s) deleted from the archive.',
+    'toast.appt_done': '“{title}” is done and now in the archive.',
+    'toast.appt_done_next': '“{title}” of {date} is done and now in the archive. Next one: {next}.',
+    'toast.iteration_restored': '“{title}” of {date} is open again.',
+    'toast.iteration_deleted': '“{title}” of {date} deleted.',
+    'toast.archive_cleared': '{n} entries deleted from the archive.',
 
     'board.list_color': 'List colour',
     'board.color_none': 'No colour',
@@ -330,13 +364,16 @@ const STRINGS = {
     'err.no-token': 'Add an access token in the settings to be able to save.',
     'err.demo': 'Demo mode: connect your own repository in the settings to save.',
     'err.format': 'This board was saved by a newer version of the app — reload the page before saving.',
-    'err.empty-repo': 'The repository has no commits yet.',
+    'err.empty-repo': 'The data repository is still empty — save the board once first.',
+    'err.truncated': 'GitHub returned only part of the file list, so nothing was loaded. The data repository holds too many files.',
+    'err.demo-file': 'In the demo, attached files are gone after a reload.',
 
     'demo.badge': 'Demo',
     'common.yes': 'Yes',
     'common.no': 'No',
     'common.cancel': 'Cancel',
     'common.ok': 'OK',
+    'common.undo': 'Undo',
     'common.none': '—',
     'common.unsaved': 'You have unsaved changes.',
   },
@@ -349,6 +386,7 @@ const STRINGS = {
     'top.save': 'Speichern',
     'top.save_n': 'Speichern ({n})',
     'top.saving': 'Speichere…',
+    'top.uploading': 'Lädt hoch…',
     'top.settings': 'Einstellungen',
     'top.help': 'Hilfe',
     'top.filter': 'Filter',
@@ -416,8 +454,10 @@ const STRINGS = {
     'card.author': 'Erstellt von',
     'card.done': 'Erledigt',
     'card.delete': 'Karte löschen',
+    'card.delete_series': 'Serie löschen',
     'card.duplicate': 'Duplizieren',
-    'card.delete_confirm': '„{title}“ und alle Kommentare löschen?',
+    'card.delete_confirm': '„{title}“ mit allen Kommentaren und Dateien löschen?',
+    'card.delete_series_confirm': 'Die ganze Serie „{title}“ löschen? Damit verschwinden alle ihre Termine, auch die im Archiv, samt Kommentaren und Dateien.',
     'card.save': 'Karte speichern',
     'card.add': 'Karte anlegen',
     'card.cancel': 'Abbrechen',
@@ -431,9 +471,12 @@ const STRINGS = {
     'card.time_to': 'bis',
     'card.end_before_start': 'Die Endzeit muss nach der Startzeit liegen.',
     'card.series_start': 'Erster Termin der Serie',
-    'card.occurrence': 'Geöffnet ist die Wiederholung vom {date}. Abhaken gilt nur für sie; Notizen und Kommentare gehören zur ganzen Serie.',
+    'card.occurrence': 'Geöffnet ist die Wiederholung vom {date}. Abhaken gilt nur für sie; Notizen, Dateien und Kommentare gehören zur ganzen Serie.',
     'card.done_on': 'Erledigt am {date}',
+    'card.done_hint': 'Ein erledigter Termin kommt ins Archiv.',
+    'card.done_hint_series': 'Nur dieser Termin kommt ins Archiv, die übrigen der Serie bleiben.',
     'card.tick': 'Abhaken',
+    'card.tick_appt': 'Abhaken — kommt ins Archiv',
     'card.untick': 'Wieder öffnen',
 
     'rte.toolbar': 'Formatierung',
@@ -477,6 +520,26 @@ const STRINGS = {
     'comments.placeholder': 'Kommentar schreiben…',
     'comments.add': 'Kommentar hinzufügen',
     'comments.delete_confirm': 'Diesen Kommentar löschen?',
+
+    'files.title': 'Dateien',
+    'files.count': '{n} Datei(en)',
+    'files.add': '＋ Datei anhängen',
+    'files.hint': 'Bis {max} pro Datei. Große Fotos werden automatisch verkleinert.',
+    'files.uploading': 'wird hochgeladen…',
+    'files.loading': 'Lädt…',
+    'files.download': 'Herunterladen',
+    'files.remove': 'Datei entfernen',
+    'files.remove_confirm': '„{name}“ von dieser Karte entfernen?',
+    'files.failed': 'Nicht angehängt: {names}. {why}',
+    'files.refused.too_big': 'Eine Datei darf höchstens {max} groß sein.',
+    'files.refused.card_full': 'Eine Karte fasst höchstens {n} Dateien.',
+    'files.refused.board_full': 'Ein Board fasst höchstens {n} Dateien. Entferne zuerst welche, die du nicht mehr brauchst.',
+    'files.refused.repo_full': 'Das Daten-Repository hat seine Grenze von {max} erreicht. Was dann zu tun ist, steht unter Hilfe → Dateien.',
+    'files.refused.empty': 'Die Datei ist leer.',
+    'files.unreadable': 'Die Datei konnte nicht gelesen werden.',
+    'files.gone': 'Diese Datei gibt es nicht mehr.',
+    'files.lost': 'Nicht mehr bei GitHub, weil zu lange nicht gespeichert wurde — bitte noch einmal anhängen: {names}',
+    'files.nearly_full': 'Das Daten-Repository füllt sich: {size} von {max}. Was zu tun ist, steht unter Hilfe → Dateien.',
 
     'who.title': 'Wer bist du?',
     'who.hint_card': 'Wähle deinen Namen — er wird auf der Karte gespeichert.',
@@ -552,6 +615,7 @@ const STRINGS = {
     'settings.lists_hint': 'Die sieben Wochentagsspalten sind fest eingebaut. Karten ohne Datum liegen in den übrigen Listen.',
     'settings.data': 'Datenquelle',
     'settings.data_hint': 'Ein Daten-Repository = ein Board.',
+    'settings.usage': 'Dateien auf diesem Board: {n} ({size}). Das Daten-Repository belegt {repo} von höchstens {max}, gelöschte Dateien mitgezählt.',
     'settings.add': 'Hinzufügen',
     'settings.remove': 'Entfernen',
     'settings.rename': 'Umbenennen',
@@ -630,21 +694,28 @@ const STRINGS = {
     'card.pin_hint': 'Fixierte Karten stehen immer ganz oben in ihrer Liste, egal wie sortiert wird.',
     'card.info_hint': 'Info-Karten haben kein Datum und keine Dringlichkeit — sie liegen in einer deiner Listen.',
     'card.archive': 'Archivieren',
+    'card.archive_series': 'Serie archivieren',
     'card.archived_on': 'Archiviert am {date}',
 
     'archive.title': 'Archiv',
-    'archive.lead': 'Beiseitegelegte Karten, nach Fälligkeitsmonat gruppiert. Nichts davon erscheint im Board oder im Kalender.',
+    'archive.lead': 'Beiseitegelegte Karten und erledigte Termine, nach Fälligkeitsmonat gruppiert. Nichts davon erscheint im Board oder im Kalender.',
     'archive.empty': 'Das Archiv ist leer.',
     'archive.nodate': 'Ohne Datum',
     'archive.restore': 'Reaktivieren',
     'archive.delete': 'Endgültig löschen',
-    'archive.delete_confirm': '„{title}“ und die Kommentare endgültig löschen? Das lässt sich nicht rückgängig machen.',
+    'archive.delete_confirm': '„{title}“ mit Kommentaren und Dateien endgültig löschen? Das lässt sich nicht rückgängig machen.',
+    'archive.delete_iteration_confirm': '„{title}“ vom {date} endgültig löschen? Der Rest der Serie bleibt.',
+    'archive.iteration': 'Ein erledigter Termin aus einer Serie',
     'archive.clear': 'Archiv leeren',
-    'archive.clear_confirm': 'Alle {n} archivierten Karten samt Kommentaren endgültig löschen? Das lässt sich nicht rückgängig machen — reaktiviere vorher, was du noch brauchst.',
+    'archive.clear_confirm': 'Alle {n} Einträge endgültig löschen, Karten samt Kommentaren und Dateien? Das lässt sich nicht rückgängig machen — reaktiviere vorher, was du noch brauchst. Serien, die noch laufen, bleiben.',
 
     'toast.card_archived': '„{title}“ ins Archiv verschoben.',
     'toast.card_restored': '„{title}“ ist wieder im Board.',
-    'toast.archive_cleared': '{n} Karte(n) aus dem Archiv gelöscht.',
+    'toast.appt_done': '„{title}“ ist erledigt und jetzt im Archiv.',
+    'toast.appt_done_next': '„{title}“ vom {date} ist erledigt und jetzt im Archiv. Nächster Termin: {next}.',
+    'toast.iteration_restored': '„{title}“ vom {date} ist wieder offen.',
+    'toast.iteration_deleted': '„{title}“ vom {date} gelöscht.',
+    'toast.archive_cleared': '{n} Einträge aus dem Archiv gelöscht.',
 
     'board.list_color': 'Farbe der Liste',
     'board.color_none': 'Keine Farbe',
@@ -661,13 +732,16 @@ const STRINGS = {
     'err.no-token': 'Zum Speichern in den Einstellungen ein Zugriffstoken hinterlegen.',
     'err.demo': 'Demomodus: verbinde in den Einstellungen dein eigenes Repository zum Speichern.',
     'err.format': 'Dieses Board wurde von einer neueren App-Version gespeichert — bitte die Seite neu laden, bevor du speicherst.',
-    'err.empty-repo': 'Das Repository hat noch keine Commits.',
+    'err.empty-repo': 'Das Daten-Repository ist noch leer — bitte das Board zuerst einmal speichern.',
+    'err.truncated': 'GitHub hat nur einen Teil der Dateiliste geliefert, deshalb wurde nichts geladen. Im Daten-Repository liegen zu viele Dateien.',
+    'err.demo-file': 'In der Demo sind angehängte Dateien nach dem Neuladen weg.',
 
     'demo.badge': 'Demo',
     'common.yes': 'Ja',
     'common.no': 'Nein',
     'common.cancel': 'Abbrechen',
     'common.ok': 'OK',
+    'common.undo': 'Rückgängig',
     'common.none': '—',
     'common.unsaved': 'Es gibt ungespeicherte Änderungen.',
   },
@@ -698,7 +772,15 @@ export function t(key, vars) {
   return s;
 }
 
-// ---------- locale-aware date formatting ----------
+// What went wrong, for the user: the translation of a GHError's code, or the
+// message itself for anything unexpected.
+export function errText(e) {
+  const key = 'err.' + (e?.code || 'api');
+  const msg = t(key, { at: e?.resetAt || '' });
+  return msg === key ? e?.message || String(e) : msg.trim();
+}
+
+// ---------- locale-aware formatting ----------
 
 const locale = () => (current === 'de' ? 'de-DE' : 'en-GB');
 
@@ -747,6 +829,13 @@ export function fmtStamp(iso) {
 // "Mon 3 Aug" for the compact week-view column headings
 export function fmtDayShort(ds) {
   return fmt({ weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(dateToUtc(ds)));
+}
+
+// 1536 -> "2 KB", 1258291 -> "1.2 MB" (in German "1,2 MB")
+export function fmtSize(bytes) {
+  const [n, unit] = bytes < 1048576 ? [Math.ceil(bytes / 1024), 'KB']
+    : bytes < 1073741824 ? [bytes / 1048576, 'MB'] : [bytes / 1073741824, 'GB'];
+  return `${new Intl.NumberFormat(locale(), { maximumFractionDigits: 1 }).format(n)} ${unit}`;
 }
 
 export const weekdayName = id => t('weekday.' + id);

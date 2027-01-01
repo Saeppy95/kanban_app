@@ -7,25 +7,35 @@
 //
 // Every chip is an *entry*: a card at one date. A repeating card shows one chip
 // per iteration of the current week, each with its own date and its own tick;
-// clicking the ☐ ticks exactly that iteration.
+// clicking the ☐ ticks exactly that iteration. A ticked to-do stays in its
+// column, a ticked appointment moves to the archive.
 
 import { store } from './store.js';
 import { boardColumns, listOf, dueStatus } from './query.js';
-import { clientChipsHtml, clientStripe, commentChipHtml } from './labels.js';
-import { openCard, createCard } from './card.js';
+import { clientChipsHtml, clientStripe, cardStats, countChipsHtml } from './labels.js';
+import { openCard, createCard, setTicked } from './card.js';
 import { openMenu, confirmDialog, draggable, toast, closeMenu } from './ui.js';
 import { t, weekdayName, fmtDate } from './i18n.js';
 import {
-  WEEKDAY_IDS, esc, todayStr, weekdayId, weekdayIndex, addDays, timeRange,
+  WEEKDAY_IDS, esc, todayStr, weekdayId, weekdayIndex, addDays, timeRange, isDoneOn,
 } from './util.js';
 
 let root = null;
 let dragging = false;
 let dragEndedAt = 0;   // a pointerup that ended a drag must not open the card
 
+// Ticking reorders the column or removes the chip, so another card slides under
+// the pointer. The second click of a double click must not tick that one too.
+let lastTick = { at: 0, x: 0, y: 0 };
+function isDoubleTick({ clientX: x, clientY: y }) {
+  const prev = lastTick;
+  lastTick = { at: Date.now(), x, y };
+  return lastTick.at - prev.at < 500 && Math.hypot(x - prev.x, y - prev.y) < 10;
+}
+
 // ---------- card chip ----------
 
-// `stats` is store.commentStats(), computed once per render
+// `stats` is cardStats(), computed once per render
 export function cardChipHtml(e, stats) {
   const card = e.card;
   const due = dueStatus(e);
@@ -48,12 +58,11 @@ export function cardChipHtml(e, stats) {
     meta.push(`<span class="chip chip-urg u-${card.urgency}">${esc(t('urgency.short.' + card.urgency))}</span>`);
   }
   meta.push(clientChipsHtml(card.clients));
-  meta.push(commentChipHtml(card, stats));
+  meta.push(countChipsHtml(card, stats));
 
-  const tick = card.type === 'todo'
-    ? `<button type="button" class="tick" aria-pressed="${e.done}"
-         title="${esc(t(e.done ? 'card.untick' : 'card.tick'))}">${e.done ? '☑' : '☐'}</button>`
-    : '';
+  const tickTitle = e.done ? 'card.untick' : card.type === 'date' ? 'card.tick_appt' : 'card.tick';
+  const tick = card.type === 'info' ? '' : `<button type="button" class="tick" aria-pressed="${e.done}"
+         title="${esc(t(tickTitle))}">${e.done ? '☑' : '☐'}</button>`;
   const stripe = clientStripe(card.clients);
   return `<article class="${cls}" data-id="${esc(card.id)}" data-date="${esc(e.date || '')}" tabindex="0"
             style="${card.clients.length > 1 ? `--stripe:${esc(stripe)}` : `--c:${esc(stripe || 'transparent')}`}">
@@ -86,7 +95,7 @@ function render() {
   if (!root || dragging) return;
   const scroll = root.querySelector('.board')?.scrollLeft || 0;
   const cols = boardColumns();
-  const stats = store.commentStats();
+  const stats = cardStats();
   root.innerHTML = `
     <div class="board">
       ${store.config.lists.map(l => columnHtml(l, cols.get(l.id) || [], stats)).join('')}
@@ -119,7 +128,7 @@ function wire(boardEl) {
     });
     el.querySelector('.tick')?.addEventListener('click', e => {
       e.stopPropagation();
-      store.toggleDone(id, date);
+      if (!isDoubleTick(e)) setTicked(id, date, !isDoneOn(store.cards[id], date));
     });
     if (isDraggable(store.cards[id])) wireCardDrag(el, boardEl);
   });

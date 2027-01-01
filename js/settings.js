@@ -8,8 +8,9 @@
 import { store } from './store.js';
 import { openModal, confirmDialog, toast } from './ui.js';
 import { openAddProject, copyInvite } from './projects.js';
-import { t, LANGS, lang, setLang, weekdayName } from './i18n.js';
+import { t, LANGS, lang, setLang, weekdayName, fmtSize } from './i18n.js';
 import { APP_VERSION, CHANGELOG_URL } from './version.js';
+import { LIMITS } from './files.js';
 import { WEEKDAY_IDS, FALLBACK_CLIENT_COLORS, esc } from './util.js';
 
 let modal = null;
@@ -86,6 +87,7 @@ function bodyHtml() {
           </div>
         </li>`).join('')}
       </ul>
+      <p class="hint s-usage" hidden></p>
       <button class="btn s-add-project">${esc(t('projects.add'))}</button>
     </section>
 
@@ -104,8 +106,21 @@ function bodyHtml() {
   </div>`;
 }
 
+// How full the data repository is — GitHub has to be asked, so it comes later.
+async function showUsage(el) {
+  const repo = await store.repoSize();
+  if (!repo) return;
+  const { files, bytes } = store.attachmentUse();
+  el.textContent = t('settings.usage', {
+    n: files, size: fmtSize(bytes), repo: fmtSize(repo), max: fmtSize(LIMITS.repoBytes),
+  });
+  el.classList.toggle('warn', repo > LIMITS.repoWarnBytes);
+  el.hidden = false;
+}
+
 function wire(m) {
   const $ = s => m.body.querySelector(s);
+  showUsage($('.s-usage'));
 
   $('.s-name').addEventListener('change', e => store.setConfig({ name: e.target.value.trim() }, 'settings'));
 

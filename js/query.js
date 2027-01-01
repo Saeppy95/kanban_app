@@ -6,13 +6,16 @@
 // own date and its own tick — while title, notes and comments stay shared by the
 // whole series. Filters that are about time (date range, completed) therefore
 // work per entry; filters about content (category, client, search…) per card.
+//
+// A ticked appointment is an entry of the archive and of nothing else, even if
+// the other iterations of its series are still on the board.
 
 import { store } from './store.js';
 import { stripFormatting } from './markdown.js';
 import {
   TYPES, URGENCIES,
   todayStr, addDays, startOfWeek, weekdayId, effectiveDate,
-  occurrences, nextOccurrence, lastOccurrence, isOccurrence, isDoneOn, isDateStr,
+  occurrences, nextOpenOccurrence, lastOccurrence, isOccurrence, isDoneOn, isFiled, isDateStr,
 } from './util.js';
 
 const TYPE_ORDER = Object.fromEntries(TYPES.map((t, i) => [t, i]));
@@ -39,14 +42,15 @@ export function boardWeek(today = todayStr()) {
 // the new week starts fresh. A series with no iteration this week (every two
 // weeks, monthly, not started yet) shows its next one, and a series that has
 // ended shows its last one — a card never silently vanishes from the board.
+// Only ticked appointments leave it: they are in the archive.
 export function boardDates(card, [mon, sun] = boardWeek()) {
   if (!card.date) return [null];
   if (!card.repeat) return [card.date];
+  const open = dates => dates.filter(d => !isFiled(card, d));
   const inWeek = occurrences(card, mon, sun);
-  if (inWeek.length) return inWeek;
-  const next = nextOccurrence(card, addDays(sun, 1));
-  if (next) return [next];
-  return [lastOccurrence(card, mon) || card.date];
+  if (inWeek.length) return open(inWeek);
+  const next = nextOpenOccurrence(card, addDays(sun, 1));
+  return next ? [next] : open([lastOccurrence(card, mon) || card.date]);
 }
 
 const entry = (card, date, list) => ({ card, date, list, done: isDoneOn(card, date) });
@@ -130,6 +134,13 @@ const keyFor = (e, by) => {
   }
 };
 
+const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
+// Within a day, cards without a time come first — at the end of a full day
+// nobody would see them.
+const byTime = (a, b) => compare(a.card.time || '', b.card.time || '')
+  || (a.card.title || '').localeCompare(b.card.title || '');
+
 // Pinned info cards stay at the top and ticked to-dos sink to the bottom,
 // whatever the sort key is.
 export function sortEntries(entries, by = store.view.sort, dir = store.view.sortDir) {
@@ -143,10 +154,7 @@ export function sortEntries(entries, by = store.view.sort, dir = store.view.sort
     if (ka < kb) return -sign;
     if (ka > kb) return sign;
     // stable, human-friendly tiebreakers
-    const ta = `${a.date || '9999-99-99'}${a.card.time || '99:99'}`;
-    const tb = `${b.date || '9999-99-99'}${b.card.time || '99:99'}`;
-    if (ta !== tb) return ta < tb ? -1 : 1;
-    return (a.card.title || '').localeCompare(b.card.title || '');
+    return compare(a.date || '9999-99-99', b.date || '9999-99-99') || byTime(a, b);
   });
 }
 
@@ -175,37 +183,38 @@ export function entriesForDate(ds) {
   if (!isDateStr(ds)) return [];
   const all = store.view.calAllTypes;
   return allCards()
-    .filter(c => (all || c.type === 'date') && isOccurrence(c, ds))
+    .filter(c => (all || c.type === 'date') && isOccurrence(c, ds) && !isFiled(c, ds))
     .map(c => entry(c, ds, weekdayId(ds)))
     .filter(entryPasses)
-    .sort((a, b) => {
-      const ta = a.card.time || '99:99', tb = b.card.time || '99:99';
-      if (ta !== tb) return ta < tb ? -1 : 1;
-      return (a.card.title || '').localeCompare(b.card.title || '');
-    });
+    .sort(byTime);
 }
 
-// Archived cards, grouped by the month they were due, newest first; cards
+// What the archive holds: whole cards that were archived, and single ticked
+// iterations of appointments whose series is not archived itself.
+export function archiveEntries() {
+  const whole = store.archivedCards()
+    .map(c => ({ card: c, date: effectiveDate(c), done: c.done, whole: true }));
+  const single = allCards().filter(c => c.type === 'date')
+    .flatMap(c => c.doneOn.map(d => ({ card: c, date: d, done: true, whole: false })));
+  return [...whole, ...single];
+}
+
+// The archive grouped by the month its entries were due, newest first; cards
 // without a date come last. That is what "nach Fälligkeit" asks for and it
 // keeps a long archive scannable.
 export function archiveGroups() {
-  const cards = store.archivedCards().filter(c => matchesSearch(c, store.view.search));
   const groups = new Map();
-  for (const c of cards) {
-    const d = effectiveDate(c) || c.date;
-    const key = d ? d.slice(0, 7) : '';
+  for (const e of archiveEntries()) {
+    if (!matchesSearch(e.card, store.view.search)) continue;
+    const key = e.date ? e.date.slice(0, 7) : '';
     if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(c);
+    groups.get(key).push(e);
   }
-  const keys = [...groups.keys()].sort().reverse();
-  if (groups.has('')) keys.splice(keys.indexOf(''), 1), keys.push('');   // undated last
-  return keys.map(key => ({
+  // '' sorts before every month, so reversed it comes last
+  return [...groups.keys()].sort().reverse().map(key => ({
     key,
-    cards: groups.get(key).sort((a, b) => {
-      const da = a.date || '', db = b.date || '';
-      if (da !== db) return da < db ? 1 : -1;
-      return (a.title || '').localeCompare(b.title || '');
-    }),
+    entries: groups.get(key).sort((a, b) =>
+      compare(b.date || '', a.date || '') || (a.card.title || '').localeCompare(b.card.title || '')),
   }));
 }
 
@@ -221,8 +230,9 @@ export function dueStatus(e) {
   return '';
 }
 
-// For the search row: how many cards have at least one visible entry.
+// For the search row: how many of the cards on the board have a visible entry.
 export function counts() {
-  const shown = new Set(visibleBoardEntries().map(e => e.card.id));
-  return { total: allCards().length, shown: shown.size };
+  const all = allCards().flatMap(boardEntriesOf);
+  const cards = entries => new Set(entries.map(e => e.card.id)).size;
+  return { total: cards(all), shown: cards(all.filter(entryPasses)) };
 }

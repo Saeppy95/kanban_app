@@ -81,13 +81,14 @@ lists:
   'data/cards/team-jour-fixe-e5f6.md': card([
     'title: Team-Jour-fixe',
     'type: date',
-    `date: ${d(1)}`,
+    `date: ${d(-20)}`,
     'time: "10:00"',
     'end: "10:30"',
     'repeat: weekly',
+    `done_on: [${d(-20)}, ${d(-13)}]`,
     `created: ${stamp(30)}`,
     'author: Chris',
-  ], 'Jede Woche, 30 Minuten. Agenda in der Kommentarspalte.'),
+  ], 'Jede Woche, 30 Minuten. Agenda in den Kommentaren.'),
 
   'data/cards/mahnung-nachfassen-w3x4.md': card([
     'title: Mahnung nachfassen',
@@ -218,4 +219,25 @@ lists:
 
   'data/comments/inventur-vorbereiten-k1l2/c-ee55.md':
     `---\nauthor: Bea\ncreated: ${stamp(0)}\nunread: true\n---\n\nDie Etiketten sind doch erst am Freitag da.\n`,
+};
+
+// Attachments, base64-encoded: a drawing and a one-page PDF.
+export const DEMO_ATTACHMENTS = {
+  'data/files/inventur-vorbereiten-k1l2/Lagerplan.png':
+    'iVBORw0KGgoAAAANSUhEUgAAAeAAAAEsAgMAAABmkIjJAAAADFBMVEX///88RlpPjP/ooz12cI3gAAABAUlEQVR42u3cwQnCMBQG' +
+    '4HpwBPfpCDlYBUdwH0fwYPfzrJeEQtMKagmEfP/1vbyvkFPa0K4TEakw+6F4QqtwX3pzd2AwGAwGg8FgMBj8L7xwxomNh7zSr540' +
+    'QxyeV47gOOQ0znNLcFa5J/g6rzwSfMkWgcFgMBgMBoPBYDAYDAaDwWAwGAwGg8FgMBj8CXZHoBjs5gsYDAaDwWAwGAwGg8FgMBgM' +
+    'BoPBYDAYXBW8+m+p6cG2aQGfX8t5Tku2aQGDwWAwGAwGg8FgMBgMBoPB4Bph76uLwb7CgMFgMBgMBoPBYDAYDAaDwWAwGAwGg8Fg' +
+    'MLgxePg2YTbnxwHtwSIileUNPlTePl+ulJMAAAAASUVORK5CYII=',
+
+  'data/files/zahnarzt-frau-berger-a1b2/Anfahrt.pdf':
+    'JVBERi0xLjQKMSAwIG9iajw8L1R5cGUvQ2F0YWxvZy9QYWdlcyAyIDAgUj4+IGVuZG9iagoyIDAgb2JqPDwvVHlwZS9QYWdlcy9L' +
+    'aWRzWzMgMCBSXS9Db3VudCAxPj4gZW5kb2JqCjMgMCBvYmo8PC9UeXBlL1BhZ2UvUGFyZW50IDIgMCBSL01lZGlhQm94WzAgMCA1' +
+    'OTUgODQyXS9Db250ZW50cyA0IDAgUi9SZXNvdXJjZXM8PC9Gb250PDwvRjEgNSAwIFI+Pj4+Pj4gZW5kb2JqCjQgMCBvYmo8PC9M' +
+    'ZW5ndGggMTY5Pj5zdHJlYW0KQlQgL0YxIDIyIFRmIDYwIDc2MCBUZCAoQW5mYWhydCBaYWhuYXJ6dHByYXhpcykgVGogL0YxIDEz' +
+    'IFRmIDAgLTQwIFRkIChCdXMgMTIgYmlzIE1hcmt0cGxhdHosIGRhbm4gNSBNaW51dGVuIHp1IEZ1c3MuKSBUaiAwIC0yMiBUZCAo' +
+    'QXVmenVnIGltIEhvZiwgYml0dGUga2xpbmdlbG4uKSBUaiBFVAplbmRzdHJlYW0gZW5kb2JqCjUgMCBvYmo8PC9UeXBlL0ZvbnQv' +
+    'U3VidHlwZS9UeXBlMS9CYXNlRm9udC9IZWx2ZXRpY2E+PiBlbmRvYmoKeHJlZgowIDYKMDAwMDAwMDAwMCA2NTUzNSBmIAowMDAw' +
+    'MDAwMDA5IDAwMDAwIG4gCjAwMDAwMDAwNTMgMDAwMDAgbiAKMDAwMDAwMDEwMyAwMDAwMCBuIAowMDAwMDAwMjE0IDAwMDAwIG4g' +
+    'CjAwMDAwMDA0MzAgMDAwMDAgbiAKdHJhaWxlcjw8L1NpemUgNi9Sb290IDEgMCBSPj4Kc3RhcnR4cmVmCjQ5MgolJUVPRg==',
 };

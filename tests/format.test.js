@@ -60,8 +60,8 @@ eq([legacy.done, legacy.doneOn], [false, []], 'the old all-or-nothing `done: tru
 const single = U.parseCardFile('a/b.md', '---\ntitle: X\ntype: todo\ndate: 2026-10-05\ndone: true\ndone_on: [2026-10-05]\n---\n');
 eq([single.done, single.doneOn], [true, []], 'a one-off to-do keeps `done` and ignores done_on');
 eq(U.isDoneOn(single, '2099-01-01'), true, 'a one-off to-do is done whatever date is asked');
-eq(U.isDoneOn({ type: 'date', repeat: 'weekly', doneOn: ['2026-10-05'] }, '2026-10-05'), false,
-  'only to-dos can be ticked');
+eq(U.isDoneOn({ type: 'info', done: true, doneOn: ['2026-10-05'] }, '2026-10-05'), false,
+  'info cards cannot be ticked');
 eq(U.serializeCard({ title: 'T', type: 'todo', date: '2026-10-05', repeat: 'weekly', doneOn: [] }).includes('done'), false,
   'an unticked series writes no done key at all');
 
@@ -71,7 +71,7 @@ const info = U.parseCardFile('data/cards/n.md',
 eq([info.date, info.time, info.urgency, info.repeat, info.list, info.pinned],
   [null, null, null, null, 'l-backlog', true], 'no schedule, keeps list and pin');
 eq(sorted(U.normalizeCard({ type: 'todo', date: '2026-08-05', list: 'l-x', pinned: true, done: true })),
-  sorted({ type: 'todo', date: '2026-08-05', list: null, pinned: false, done: true, until: null, doneOn: [], end: null, clients: [] }),
+  sorted({ type: 'todo', date: '2026-08-05', list: null, pinned: false, done: true, until: null, doneOn: [], except: [], end: null, clients: [] }),
   'a dated to-do drops its list and cannot be pinned');
 
 describe('archive, colours, config');

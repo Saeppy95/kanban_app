@@ -133,7 +133,7 @@ The files in user repositories are the public API.
   otherwise every file looks modified and commits get noisy.
 - Teach the three-way merge (`_mergeIntoDraft` in `js/store.js`) every new field
   the moment it is introduced, and add it to the `FIELDS` list. A field that
-  holds a set (like `done_on`) must merge as a set — see `mergeTicks` — or two
+  holds a set (like `done_on`) must merge as a set — see `mergeSet` — or two
   people adding to it at once will overwrite each other.
 - Never rename a card file: the filename is the card's stable id.
 
@@ -163,6 +163,16 @@ Run against a real board (not only `?demo=1`):
 - [ ] Drag a column header — the new order survives a reload after saving.
 - [ ] Tick a to-do as completed: struck through, sorted last, hidden by the
       filter switch.
+- [ ] Tick a one-off appointment: it leaves board and calendar and is in the
+      archive; *Undo* in the message and *Reactivate* in the archive each bring
+      it back.
+- [ ] Tick one date of a weekly appointment: only that date is in the archive,
+      the calendar still shows all others. Delete it there: it does not come
+      back as an open date. Empty the archive: the series is still there.
+- [ ] Within a day, cards without a time come before those with one.
+- [ ] Time picker, on a computer, an iPhone and an Android phone: an empty field
+      opens at 00:00; closing it without choosing leaves the card without a
+      time.
 - [ ] Add a comment (popup appears), delete a comment.
 - [ ] Calendar: month navigation, today highlight, ISO week numbers, client
       colors, only appointments unless the filter says otherwise.
@@ -221,6 +231,11 @@ Run against a real board (not only `?demo=1`):
       left edge, two dots in the calendar, found under either one in the filter.
       Rename a client in the settings: every card follows. Open and save a card
       without touching it: nothing to save.
-- [ ] Duplicate: asks who, opens "… (Copy)" with the same fields, no comments,
-      open ticks; from the archive the copy is on the board.
+- [ ] Duplicate: asks who, opens "… (Copy)" with the same fields and files, no
+      comments, open ticks; from the archive the copy is on the board.
+- [ ] Files: attach a phone photo, a PDF and a text file, save, reload. 📎 3 on
+      the card; the photo is upright and under about 1 MB; photo and PDF open,
+      the text file is downloaded. Attach one while creating a card, too.
+- [ ] Files: one over 10 MB is refused with a message. Remove a file, save: it
+      is gone from `data/files/<card-id>/`; deleting the card removes the folder.
 - [ ] Console clean.

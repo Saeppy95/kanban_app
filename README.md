@@ -11,9 +11,9 @@ one commit there.
 - **Calendar** — month, week or day. The month grid has seven weekday columns
   and one row per calendar week with the ISO week number. Appointments appear on
   every occurrence of a repetition, coloured by client.
-- **Archive** — cards taken off the board, grouped by the month they were due.
-  Reactivating restores a card exactly as it was; the archive can also be
-  emptied in one go.
+- **Archive** — cards taken off the board and appointments that are done,
+  grouped by the month they were due. Reactivating restores a card exactly as it
+  was; the archive can also be emptied in one go.
 
 A card has a title, a delivery date (mandatory unless "no date" is ticked) with
 an optional start and end time and an optional repetition, three labels —
@@ -22,10 +22,12 @@ until tomorrow / no rush*) and one or several clients — notes with formatting
 (headings, bold, italic, underline, strikethrough, text colours, lists, quotes,
 links), the creation date, the employee who created it, and comments. Every card
 shows its comment count on the board; on info cards it stays red until a new
-comment is marked as read. To-do cards are ticked off right on the card; a
-repeating to-do is ticked per iteration, while its notes and comments are shared
-by the whole series. Any card can be duplicated in one click. Info cards are notes: no date, no urgency, and they can be pinned to the
-top of their list.
+comment is marked as read. To-dos and appointments are ticked off right on the
+card: a to-do stays there struck through, an appointment moves to the archive. A
+repeating card is ticked per iteration, while its notes, files and comments are
+shared by the whole series. Any card can hold files (images, PDFs, documents)
+and can be duplicated in one click. Info cards are notes: no date, no urgency,
+and they can be pinned to the top of their list.
 
 Filter, sort and search are in the top bar; the interface is available in
 **German and English**.
@@ -41,6 +43,7 @@ The board **data lives in a separate, private repository** — one per board:
 data/config.yml                       board name, employees, clients, lists
 data/cards/<card-id>.md               one file per card
 data/comments/<card-id>/<c-id>.md     one file per comment
+data/files/<card-id>/<name>           files attached to a card
 ```
 
 The app talks to `api.github.com` directly with a **fine-grained personal access
@@ -51,6 +54,28 @@ shell, and GitHub itself enforces access.
 Unsaved edits are kept in `localStorage` per board, so they survive reloads.
 Saving pulls the newest state first and merges it three-way, field by field, so
 several people or devices editing at once never overwrite each other.
+
+### Attached files and the size of the repository
+
+Git keeps every version of every file for good, so a data repository only ever
+grows. Four things keep it small and the app quick (`js/files.js`):
+
+- **Limits**: 10 MB per file, 20 files per card, 3,000 per board, and no more
+  attachments once the whole repository, history included, takes up 1 GB. GitHub
+  itself recommends to stay under 1 GB and strongly under 5 GB
+  ([repository limits](https://docs.github.com/en/repositories/creating-and-managing-repositories/repository-limits)).
+  From 800 MB on the app warns; the settings show the current size.
+- **Photos are scaled down** in the browser before the upload, to 2400 pixels
+  and usually well under 1 MB. 1 GB is therefore room for some 2,000 photos.
+- **Files are loaded one at a time**, when someone opens them. Loading the board
+  fetches only their names and sizes, in the same request as the list of cards.
+- **Equal contents are stored once**, so a duplicated card takes no extra space.
+
+A file is uploaded as soon as it is picked and becomes part of the board with
+the next save. Deleting it frees no space; the app's help (**? → Files**) shows
+how to move a full board to a fresh repository. Only images and PDFs are shown
+in the browser; everything else, HTML and SVG in particular, is downloaded,
+because it could run scripts next to the stored token.
 
 ## Getting started
 
@@ -223,8 +248,10 @@ npm test        # or: node tests/run.js — Node 18+, no packages to install
 ```
 
 The tests cover the file formats, the date and recurrence maths, the three-way
-merge, what the board and calendar show, and what the deploy relies on; they
-run against a fixed clock.
+merge, what the board, calendar and archive show, the rules for attached files,
+and what the deploy relies on; they run against a fixed clock. Saving, uploading
+and refreshing run against a small simulation of GitHub
+(`tests/fakegithub.js`), never against a real repository.
 `package.json` exists only to mark the modules as ES modules for Node — there
 are no dependencies. Neither it nor `tests/` is deployed.
 

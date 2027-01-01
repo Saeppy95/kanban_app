@@ -1,7 +1,8 @@
 // store.js — single source of truth for the app.
 //
 // `base`  = the data as it exists in the data repository (or the local cache of
-//           it). `cards`/`comments`/`config` = the working copy shown in the UI.
+//           it). `cards`/`comments`/`config`/`attachments` = the working copy
+//           shown in the UI.
 // Every mutation is written to localStorage immediately (the "draft"), so
 // nothing is lost when switching views or reloading. "Save" turns the diff
 // between working copy and base into one git commit.
@@ -10,16 +11,18 @@
 // boards in one browser costs nothing: switching cannot lose unsaved work.
 
 import { GitHubClient, GHError } from './github.js';
-import { DEMO_FILES } from './demo.js';
+import { DEMO_FILES, DEMO_ATTACHMENTS } from './demo.js';
 import { FORMAT_VERSION } from './version.js';
 import {
   CARD_DIR, COMMENT_DIR, CONFIG_PATH, WEEKDAY_IDS, COLOR_RE,
   FALLBACK_CLIENT_COLORS, NO_CLIENT_COLOR,
   parseCardFile, serializeCard, cardPath,
   parseCommentFile, serializeComment, commentPath, commentKey,
-  parseConfig, serializeConfig, emptyConfig, emptyCard, normalizeCard, isDoneOn, isDateStr,
-  slugify, uid, isoNow, lsGet, lsSet, lsDel, debounce,
+  parseConfig, serializeConfig, emptyConfig, emptyCard, normalizeCard, isDateStr,
+  todayStr, isOccurrence, nextOccurrence, lastOccurrence,
+  slugify, uid, isoNow, lsGet, lsSet, lsDel, debounce, b64EncodeBytes, b64DecodeBytes,
 } from './util.js';
+import { filePath, parseFilePath, freeName } from './files.js';
 
 const PREFIX = 'kb:';                    // NOT the planning tool's `pt:` — same origin, separate storage
 const PROJECTS_KEY = PREFIX + 'projects';
@@ -57,14 +60,19 @@ function commitMessage(base, changes) {
   const n = { add: 0, update: 0, remove: 0 };
   for (const c of changes) {
     if (c.delete) n.remove++;
-    else if (base.files[c.path]) n.update++;
+    else if (base.files[c.path] || base.attachments[c.path]) n.update++;
     else n.add++;
   }
   const parts = Object.entries(n).filter(([, v]) => v).map(([k, v]) => `${k} ${v}`);
   return `kanban: ${parts.join(', ') || 'update'}`;
 }
 
-function parseFiles(sha, files) {
+// A snapshot of the repository. `files` are the text files (path -> { sha,
+// text }), `attachments` the listing of data/files/ (path -> { sha, size }).
+// Without a listing the snapshot is not `listed`: it comes from a cache written
+// by an app version that did not know attachments, and the repository may well
+// have some. refresh() and save() then fetch it even if the commit is current.
+export function parseFiles(sha, files, attachments = null) {
   const cards = {};
   const comments = {};
   let config = emptyConfig();
@@ -81,8 +89,16 @@ function parseFiles(sha, files) {
       if (c) comments[commentKey(c.cardId, c.id)] = c;
     }
   }
-  return { sha, files, cards, comments, config, configText };
+  return {
+    sha, files, attachments: attachments || {}, listed: !!attachments,
+    cards, comments, config, configText,
+  };
 }
+
+// The part of a snapshot that is edited and merged.
+const workingCopy = s => clone({
+  cards: s.cards, comments: s.comments, config: s.config, attachments: s.attachments,
+});
 
 // ---------- three-way merge of an ordered, keyed list ----------
 // Used for employees (plain names), clients (name + color) and lists
@@ -138,6 +154,7 @@ export const store = {
   base: parseFiles(null, {}),
   cards: {},
   comments: {},
+  attachments: {},       // path -> { sha, size }; contents are never kept here
   config: emptyConfig(),
   projects: [],
   active: null,
@@ -150,9 +167,14 @@ export const store = {
   _hasDraft: false,
   _draftBaseSha: null,   // commit the draft forked from
   _fork: null,           // snapshot at that commit (the merge ancestor)
+  _demoFiles: new Map(),  // contents of files attached in demo mode, by sha
   _subs: {},
 
-  on(evt, fn) { (this._subs[evt] ||= []).push(fn); },
+  // Returns a function that ends the subscription.
+  on(evt, fn) {
+    (this._subs[evt] ||= []).push(fn);
+    return () => { this._subs[evt] = this._subs[evt].filter(x => x !== fn); };
+  },
   emit(evt, data) {
     for (const fn of this._subs[evt] || []) {
       try { fn(data); } catch (e) { console.error(e); }
@@ -253,10 +275,15 @@ export const store = {
     if (this.demo) {
       const files = Object.fromEntries(
         Object.entries(DEMO_FILES).map(([p, text]) => [p, { sha: 'demo:' + p, text }]));
-      this.base = parseFiles('demo', files);
+      const attachments = {};
+      for (const [p, b64] of Object.entries(DEMO_ATTACHMENTS)) {
+        const blob = new Blob([b64DecodeBytes(b64)]);
+        this._demoFiles.set('demo:' + p, blob);
+        attachments[p] = { sha: 'demo:' + p, size: blob.size };
+      }
+      this.base = parseFiles('demo', files, attachments);
     } else {
-      const cache = lsGet(this.key('cache'));
-      if (cache && cache.files) this.base = parseFiles(cache.sha, cache.files);
+      this._loadCache();
     }
 
     const draft = lsGet(this.key('draft'));
@@ -274,24 +301,29 @@ export const store = {
     if (!this.demo && this.configured()) this.refresh();
   },
 
+  _loadCache() {
+    const cache = lsGet(this.key('cache'));
+    if (cache && cache.files && cache.sha !== this.base.sha) {
+      this.base = parseFiles(cache.sha, cache.files, cache.attachments);
+    }
+  },
+
   _adopt(draft) {
     this.cards = draft.cards || {};
     this.comments = draft.comments || {};
     this.config = draft.config || emptyConfig();
     this._draftBaseSha = draft.baseSha ?? null;
-    this._fork = draft.fork || {
-      cards: clone(this.base.cards), comments: clone(this.base.comments), config: clone(this.base.config),
-    };
-    // a draft written by an older app version lacks the newer card fields
+    this._fork = draft.fork || workingCopy(this.base);
+    // a draft written by an older app version lacks the newer fields
+    this.attachments = draft.attachments || clone(this.base.attachments);
+    this._fork.attachments ||= clone(this.base.attachments);
     for (const c of Object.values(this.cards)) normalizeCard(c);
     for (const c of Object.values(this._fork.cards || {})) normalizeCard(c);
     this._hasDraft = true;
   },
 
   resetToBase() {
-    this.cards = clone(this.base.cards);
-    this.comments = clone(this.base.comments);
-    this.config = clone(this.base.config);
+    Object.assign(this, workingCopy(this.base));
     this._hasDraft = false;
     this._draftBaseSha = this.base.sha;
     this._fork = null;
@@ -307,6 +339,7 @@ export const store = {
       cards: this.cards,
       comments: this.comments,
       config: this.config,
+      attachments: this.attachments,
       fork: this._fork,
       ts: Date.now(),
     });
@@ -317,9 +350,7 @@ export const store = {
     if (!this._hasDraft) {
       this._hasDraft = true;
       this._draftBaseSha = this.base.sha;
-      this._fork = {
-        cards: clone(this.base.cards), comments: clone(this.base.comments), config: clone(this.base.config),
-      };
+      this._fork = workingCopy(this.base);
     }
     this._persistDraft();
     this.emit('change', { source });
@@ -339,18 +370,23 @@ export const store = {
   },
 
   // A copy that only differs in its title: the comments stay with the
-  // original, to-do ticks start open, a copy of an archived card is active, and
-  // the copy counts as created now by `author`.
+  // original, ticks start open, a copy of an archived card is active, and the
+  // copy counts as created now by `author`. Its files are copied too, which
+  // costs no space: git stores equal contents once.
   duplicateCard(id, author) {
     const src = this.cards[id];
     if (!src) return null;
     const { id: _, ...fields } = clone(src);
-    return this.newCard({
+    const copy = this.newCard({
       ...fields,
       title: `${src.title || ''} (Copy)`.trim(),
-      done: false, doneOn: [], archived: null,
+      done: false, doneOn: [], except: [], archived: null,
       created: isoNow(), author: author || '',
     });
+    const files = this.attachmentsOf(id);
+    for (const { name, sha, size } of files) this.attachments[filePath(copy.id, name)] = { sha, size };
+    if (files.length) this.touch('file');
+    return copy;
   },
 
   updateCard(id, patch, source) {
@@ -362,20 +398,28 @@ export const store = {
   },
 
   deleteCard(id) {
+    this._removeCard(id);
+    this.touch();
+  },
+
+  // a card and everything that belongs to it
+  _removeCard(id) {
     delete this.cards[id];
     for (const k of Object.keys(this.comments)) {
       if (this.comments[k].cardId === id) delete this.comments[k];
     }
-    this.touch();
+    for (const f of this.attachmentsOf(id)) delete this.attachments[f.path];
   },
 
-  // ----- ticking to-dos -----
+  // ----- ticking -----
   // `date` is the iteration being ticked; it only matters for repeating cards,
-  // where every iteration has its own tick (see normalizeCard).
+  // where every iteration has its own tick (see normalizeCard). A ticked to-do
+  // stays on the board, a ticked appointment is in the archive: one iteration
+  // of a series, or the whole card if it does not repeat.
 
   setDone(id, date, done) {
     const c = this.cards[id];
-    if (!c || c.type !== 'todo') return;
+    if (!c || c.type === 'info') return;
     if (c.repeat) {
       if (!isDateStr(date)) return;
       const ticked = new Set(c.doneOn || []);
@@ -383,19 +427,16 @@ export const store = {
       c.doneOn = [...ticked].sort();
     } else {
       c.done = !!done;
+      if (c.type === 'date') c.archived = done ? c.archived || isoNow() : null;
     }
     this.touch('tick');
   },
 
-  toggleDone(id, date) {
-    const c = this.cards[id];
-    if (c) this.setDone(id, date, !isDoneOn(c, date));
-  },
-
   // ----- archive -----
   // Archiving only sets a timestamp: the file stays where it is, so bringing a
-  // card back is exact and costs no history. Emptying the archive is the one
-  // operation that actually deletes files.
+  // card back is exact and costs no history. The archive also holds the ticked
+  // iterations of appointments whose series is still running; js/query.js puts
+  // the two together.
 
   archiveCard(id) {
     const c = this.cards[id];
@@ -420,16 +461,126 @@ export const store = {
     return Object.values(this.cards).filter(c => c.archived);
   },
 
+  // Removes ticked iterations of an appointment from the archive for good.
+  // `except` keeps those dates from coming back as open appointments. A series
+  // that has no date left after that goes with its last one.
+  _dropIterations(c, dates) {
+    c.doneOn = c.doneOn.filter(d => !dates.includes(d));
+    c.except = [...c.except, ...dates.filter(d => isOccurrence(c, d))].sort();
+    normalizeCard(c);
+    if (c.except.length && !c.doneOn.length && !nextOccurrence(c) && !lastOccurrence(c, todayStr())) {
+      this._removeCard(c.id);
+    }
+  },
+
+  deleteIteration(id, date) {
+    const c = this.cards[id];
+    if (!c || !c.doneOn.includes(date)) return;
+    this._dropIterations(c, [date]);
+    this.touch();
+  },
+
+  // Returns how many entries went. A series that is still running stays and
+  // loses only its ticked appointments.
   emptyArchive() {
-    const gone = this.archivedCards().map(c => c.id);
-    for (const id of gone) {
-      delete this.cards[id];
-      for (const k of Object.keys(this.comments)) {
-        if (this.comments[k].cardId === id) delete this.comments[k];
+    let n = 0;
+    for (const c of Object.values(this.cards)) {
+      if (c.archived) {
+        n++;
+        this._removeCard(c.id);
+      } else if (c.type === 'date' && c.doneOn.length) {
+        n += c.doneOn.length;
+        this._dropIterations(c, c.doneOn);
       }
     }
-    if (gone.length) this.touch();
-    return gone.length;
+    if (n) this.touch();
+    return n;
+  },
+
+  // ----- attachments -----
+  // Files live next to the cards as data/files/<card-id>/<name>. The store only
+  // knows the listing — path, blob sha, size — which comes with the repository
+  // tree. Contents go up when a file is picked and come down when someone opens
+  // it, never while a board loads. So the number and size of the files does not
+  // slow the board down.
+
+  attachmentsOf(cardId) {
+    const prefix = filePath(cardId, '');
+    return Object.entries(this.attachments)
+      .filter(([path]) => path.startsWith(prefix) && parseFilePath(path))
+      .map(([path, f]) => ({ path, name: parseFilePath(path).name, ...f }))
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  },
+
+  // One pass over all files: cardId -> count.
+  attachmentCounts() {
+    const counts = new Map();
+    for (const path of Object.keys(this.attachments)) {
+      const id = parseFilePath(path)?.cardId;
+      if (id) counts.set(id, (counts.get(id) || 0) + 1);
+    }
+    return counts;
+  },
+
+  // What the current files take up; equal contents are stored once.
+  attachmentUse() {
+    const files = Object.values(this.attachments);
+    const bySha = new Map(files.map(f => [f.sha, f.size || 0]));
+    return { files: files.length, bytes: [...bySha.values()].reduce((a, b) => a + b, 0) };
+  },
+
+  // Puts an uploaded file on a card. Null if the card is gone by now (deleted
+  // while the upload was running).
+  attachFile(cardId, { name, sha, size }) {
+    if (!this.cards[cardId]) return null;
+    const path = filePath(cardId, freeName(name, this.attachmentsOf(cardId).map(f => f.name)));
+    this.attachments[path] = { sha, size };
+    this.touch('file');
+    return path;
+  },
+
+  detachFile(path) {
+    if (!this.attachments[path]) return;
+    delete this.attachments[path];
+    this.touch('file');
+  },
+
+  // Sends the bytes to GitHub and returns { sha, size }. The file is part of the
+  // board once a card refers to it and the board is saved.
+  async uploadFile(blob) {
+    if (this.demo) {
+      const sha = 'demo:' + uid() + uid();
+      this._demoFiles.set(sha, blob);
+      return { sha, size: blob.size };
+    }
+    this._requireWritable();
+    const base64 = b64EncodeBytes(new Uint8Array(await blob.arrayBuffer()));
+    const sha = await this.client().createBlob(base64);
+    if (this._repoSize) this._repoSize.bytes += blob.size;
+    return { sha, size: blob.size };
+  },
+
+  async downloadFile({ sha, path }) {
+    if (this.demo) {
+      const blob = this._demoFiles.get(sha);
+      if (!blob) throw new GHError('Demo files are gone after a reload.', 'demo-file');
+      return blob;
+    }
+    const gh = this.client();
+    return this.settings.token ? gh.getBlob(sha) : gh.getRawBlob(this.base.sha, path);
+  },
+
+  // Size of the whole data repository in bytes, history included; 0 if it is
+  // unknown. GitHub updates its number with some delay, and it is asked at most
+  // every ten minutes; own uploads since then are added.
+  async repoSize() {
+    if (this.demo || !this.configured()) return 0;
+    if (!this._repoSize || Date.now() - this._repoSize.at > 600000) {
+      const repo = await this.client().getRepo().catch(() => null);
+      if (!repo) return 0;
+      this._repoSize = { at: Date.now(), bytes: (repo.size || 0) * 1024 };
+    }
+    return this._repoSize.bytes;
   },
 
   // A comment on an info card starts unread: the card's comment count shows
@@ -640,6 +791,12 @@ export const store = {
     for (const [k, c] of Object.entries(this.base.comments)) {
       if (!this.comments[k]) list.push({ path: commentPath(c.cardId, c.id), delete: true });
     }
+    for (const [path, f] of Object.entries(this.attachments)) {
+      if (this.base.attachments[path]?.sha !== f.sha) list.push({ path, blob: f.sha, size: f.size });
+    }
+    for (const path of Object.keys(this.base.attachments)) {
+      if (!this.attachments[path]) list.push({ path, delete: true });
+    }
     const cfgText = serializeConfig(this.config);
     const baseCfgText = this.base.configText != null
       ? serializeConfig(this.base.config)
@@ -666,12 +823,17 @@ export const store = {
         ? prev
         : { sha: f.sha, text: this.settings.token ? await gh.getBlobText(f.sha) : await gh.getRawText(head.sha, f.path) };
     }
-    return parseFiles(head.sha, files);
+    const attachments = {};
+    for (const f of tree) {
+      if (f.type === 'blob' && parseFilePath(f.path)) attachments[f.path] = { sha: f.sha, size: f.size || 0 };
+    }
+    return parseFiles(head.sha, files, attachments);
   },
 
   _setBase(newBase) {
     this.base = newBase;
-    lsSet(this.key('cache'), { sha: newBase.sha, files: newBase.files });
+    const { sha, files, attachments, listed } = newBase;
+    lsSet(this.key('cache'), { sha, files, ...(listed && { attachments }) });
   },
 
   // Three-way merge of remote changes into the local draft, with the draft's
@@ -679,16 +841,16 @@ export const store = {
   // sides changed the same field the local value wins and the conflict is
   // reported (nothing is lost — the other value is still in git history).
   _mergeIntoDraft(newBase) {
-    const fork = this._fork || { cards: this.base.cards, comments: this.base.comments, config: this.base.config };
+    const fork = this._fork || this.base;
     const report = { pulled: 0, conflicts: [] };
     const eq = (a, b) => (a ?? null) === (b ?? null);
     const sameCard = (a, b) => serializeCard(a) === serializeCard(b);
     const FIELDS = ['title', 'type', 'date', 'time', 'end', 'list', 'urgency',
       'repeat', 'until', 'done', 'pinned', 'archived', 'created', 'author', 'body'];
 
-    // Ticks on a repeating to-do and the clients of a card merge as sets, never
-    // as one value: two people ticking different days, or adding different
-    // clients, must both keep theirs. An item stays unless one side removed it
+    // Ticks on a series, its removed dates and the clients of a card merge as
+    // sets, never as one value: two people ticking different days, or adding
+    // different clients, must both keep theirs. An item stays unless one side removed it
     // and the other did not add it again. Local order first, then what only the
     // other side added.
     const mergeSet = (f, l, r) => {
@@ -698,6 +860,7 @@ export const store = {
     };
 
     const mergedCards = {};
+    const restored = new Set();   // deleted here, but edited by someone else
     const ids = new Set([
       ...Object.keys(fork.cards || {}), ...Object.keys(this.cards), ...Object.keys(newBase.cards),
     ]);
@@ -710,11 +873,13 @@ export const store = {
         let pulled = false;
         for (const k of FIELDS) {
           if (eq(l[k], r[k])) continue;
+          // archived (or ticked) on both sides at different moments: no conflict
+          if (k === 'archived' && l[k] && r[k]) { out[k] = l[k] < r[k] ? l[k] : r[k]; continue; }
           if (f && eq(l[k], f[k])) { out[k] = r[k]; pulled = true; }        // only remote changed
           else if (f && eq(r[k], f[k])) { /* only local changed — keep */ }
           else report.conflicts.push(`"${l.title || id}": ${k}`);           // both changed — local wins
         }
-        for (const [k, sorted] of [['doneOn', true], ['clients', false]]) {
+        for (const [k, sorted] of [['doneOn', true], ['except', true], ['clients', false]]) {
           let merged = mergeSet(f && f[k], l[k], r[k]);
           if (sorted) merged = merged.sort();
           if (JSON.stringify(merged) !== JSON.stringify(l[k] || [])) pulled = true;
@@ -735,6 +900,7 @@ export const store = {
         else if (sameCard(r, f)) { /* deleted here, unchanged remotely — stays deleted */ }
         else {
           mergedCards[id] = clone(r);
+          restored.add(id);                             // …with its comments and files
           report.conflicts.push(`"${r.title || id}": deleted here but edited remotely — restored`);
         }
       }
@@ -748,7 +914,7 @@ export const store = {
     ]);
     for (const k of ckeys) {
       const f = (fork.comments || {})[k] || null;
-      const l = this.comments[k] || null;
+      const l = this.comments[k] || (f && restored.has(f.cardId) ? f : null);
       const r = newBase.comments[k] || null;
       const same = (a, b) => a && b && serializeComment(a) === serializeComment(b);
       if (l && r) {
@@ -766,6 +932,35 @@ export const store = {
     // a comment whose card is gone on both sides goes with it
     for (const k of Object.keys(mergedComments)) {
       if (!mergedCards[mergedComments[k].cardId]) delete mergedComments[k];
+    }
+
+    // Attachments are whole files too. Both sides attaching different files
+    // under one name keep both: ours gets a free name.
+    const mergedFiles = {};
+    const renamed = [];
+    const ff = fork.attachments || {};
+    const sameFile = (a, b) => (a?.sha ?? null) === (b?.sha ?? null);
+    for (const path of new Set([...Object.keys(ff), ...Object.keys(this.attachments), ...Object.keys(newBase.attachments)])) {
+      const { cardId } = parseFilePath(path);
+      const f = ff[path];
+      const l = this.attachments[path] || (restored.has(cardId) ? f : null);
+      const r = newBase.attachments[path];
+      let out = l;                                            // same on both sides, or changed only here
+      if (!sameFile(l, r) && !sameFile(r, f)) {
+        if (sameFile(l, f)) { out = r; report.pulled++; }     // changed only there
+        else if (l && r) { out = r; renamed.push([path, l]); }
+        else out = l || r;                                    // replaced on one side, deleted on the other
+      }
+      // The files of a deleted card go with it. Files without a card that are in
+      // the repository anyway were put there by hand and are left alone.
+      if (!mergedCards[cardId] && (newBase.cards[cardId] || !r)) out = null;
+      if (out) mergedFiles[path] = { sha: out.sha, size: out.size };
+    }
+    for (const [path, l] of renamed) {
+      const { cardId, name } = parseFilePath(path);
+      if (!mergedCards[cardId]) continue;
+      const taken = Object.keys(mergedFiles).map(parseFilePath).filter(x => x.cardId === cardId).map(x => x.name);
+      mergedFiles[filePath(cardId, freeName(name, taken))] = l;
     }
 
     const fc = fork.config || emptyConfig();
@@ -789,12 +984,11 @@ export const store = {
 
     this.cards = mergedCards;
     this.comments = mergedComments;
+    this.attachments = mergedFiles;
     this.config = nextConfig;
     this._setBase(newBase);
     this._draftBaseSha = newBase.sha;
-    this._fork = {
-      cards: clone(newBase.cards), comments: clone(newBase.comments), config: clone(newBase.config),
-    };
+    this._fork = workingCopy(newBase);
     if (!this.changes().length) {
       lsDel(this.key('draft'));
       this.resetToBase();
@@ -806,7 +1000,8 @@ export const store = {
   },
 
   async refresh() {
-    if (this.demo || !this.configured() || this.syncing) return;
+    if (this.demo || !this.configured() || this.syncing || this.saving) return;
+    const before = this.base;
     this.syncing = true;
     this.lastError = null;
     this.emit('change', { source: 'sync' });
@@ -814,11 +1009,12 @@ export const store = {
       const gh = this.client();
       const head = await gh.getHead();
       if (!head) {
-        this.base = parseFiles(null, {});          // repo exists, branch has no commits yet
+        this.base = parseFiles(null, {}, {});      // repo exists, branch has no commits yet
         lsDel(this.key('cache'));
         if (!this._hasDraft) this.resetToBase();
-      } else if (head.sha !== this.base.sha) {
+      } else if (head.sha !== this.base.sha || !this.base.listed) {
         const newBase = await this._fetchBase(gh, head);
+        if (this.base !== before) return;          // a save finished meanwhile; it is newer
         if (this._hasDraft) {
           const report = this._mergeIntoDraft(newBase);
           if (report.pulled || report.conflicts.length) this.emit('merged', report);
@@ -841,8 +1037,7 @@ export const store = {
   // while the tab is hidden, so typing in progress is never clobbered).
   adoptExternal() {
     if (this.saving || this.syncing) return;
-    const cache = this.demo ? null : lsGet(this.key('cache'));
-    if (cache && cache.files && cache.sha !== this.base.sha) this.base = parseFiles(cache.sha, cache.files);
+    if (!this.demo) this._loadCache();
     const draft = lsGet(this.key('draft'));
     if (draft && draft.cards) this._adopt(draft);
     else this.resetToBase();
@@ -851,15 +1046,19 @@ export const store = {
 
   // ----- save -----
 
+  _requireWritable() {
+    if (!this.configured()) throw new GHError('Not configured.', 'config');
+    if (!this.settings.token) throw new GHError('No token.', 'no-token');
+    if (this.formatTooNew()) throw new GHError('Newer format.', 'format');
+  },
+
   // Save = pull + merge + commit. Remote commits made since the draft forked
   // are merged in first, so a save never reverts someone else's work; if a
   // commit lands in the tiny window between our pull and our ref update, GitHub
   // rejects the fast-forward and we pull/merge/retry once.
   async save() {
     if (this.demo) throw new GHError('Demo mode.', 'demo');
-    if (!this.configured()) throw new GHError('Not configured.', 'config');
-    if (!this.settings.token) throw new GHError('No token.', 'no-token');
-    if (this.formatTooNew()) throw new GHError('Newer format.', 'format');
+    this._requireWritable();
     if (!this.changes().length) return { nothing: true };
 
     this.saving = true;
@@ -868,7 +1067,7 @@ export const store = {
       const gh = this.client();
       const pullMerge = async () => {
         const head = await gh.getHead();
-        if (head && head.sha !== this._draftBaseSha) {
+        if (head && (head.sha !== this._draftBaseSha || !this.base.listed)) {
           const report = this._mergeIntoDraft(await this._fetchBase(gh, head));
           if (report.pulled || report.conflicts.length) this.emit('merged', report);
         }
@@ -885,27 +1084,50 @@ export const store = {
       } catch (e) {
         if (e.code !== 'conflict') throw e;
         head = await pullMerge();
+        await this._dropLostUploads(gh);
         changes = this.changes();
         if (!changes.length) return { nothing: true };
         res = await gh.commitFiles({ message: commitMessage(this.base, changes), parent: head, changes });
       }
 
       const files = { ...this.base.files };
+      const attachments = { ...this.base.attachments };
       for (const c of changes) {
-        if (c.delete) delete files[c.path];
-        else if (c.text != null) files[c.path] = { sha: 'local:' + res.sha, text: c.text };
+        if (c.delete) { delete files[c.path]; delete attachments[c.path]; }
+        else if (c.blob) attachments[c.path] = { sha: c.blob, size: c.size };
+        else files[c.path] = { sha: 'local:' + res.sha, text: c.text };
       }
-      this.base = parseFiles(res.sha, files);
-      this._hasDraft = false;
+      this._setBase(parseFiles(res.sha, files, attachments));
       this._draftBaseSha = res.sha;
-      this._fork = null;
-      lsSet(this.key('cache'), { sha: res.sha, files });
-      lsDel(this.key('draft'));
+      if (this.changes().length) {
+        // something was edited (or an upload finished) while the commit was on
+        // its way: that part is still unsaved
+        this._hasDraft = true;
+        this._fork = workingCopy(this.base);
+        this._persistDraftNow();
+      } else {
+        this._hasDraft = false;
+        this._fork = null;
+        lsDel(this.key('draft'));
+      }
       return { sha: res.sha, count: changes.length };
     } finally {
       this.saving = false;
       this.emit('change', { source: 'save' });
     }
+  },
+
+  // A file attached to a draft that was not saved for a long time may have been
+  // cleaned up by GitHub. The commit would then fail every time, so such files
+  // are dropped from the draft and reported by name.
+  async _dropLostUploads(gh) {
+    const lost = [];
+    for (const [path, f] of Object.entries(this.attachments)) {
+      if (this.base.attachments[path]?.sha === f.sha || await gh.hasBlob(f.sha)) continue;
+      delete this.attachments[path];
+      lost.push(parseFilePath(path).name);
+    }
+    if (lost.length) { this.touch('file'); this.emit('lost-files', lost); }
   },
 
   discardDraft() {

@@ -1,38 +1,40 @@
 // archive.js — the third page. Cards moved out of the way live here, grouped by
 // the month they were due (newest first, undated last) so that nothing has to be
-// re-created by hand: every card can be reactivated exactly as it was.
+// re-created by hand: every card can be reactivated exactly as it was. Ticked
+// appointments come here too; one iteration of a series is a row of its own.
 //
-// Archiving never deletes anything. Emptying the archive is the one destructive
-// action in the app, and it asks first.
+// Archiving never deletes anything. Deleting from the archive does, and it asks
+// first.
 
 import { store } from './store.js';
-import { archiveGroups } from './query.js';
-import { clientChipsHtml, commentChipHtml } from './labels.js';
+import { archiveEntries, archiveGroups } from './query.js';
+import { clientChipsHtml, cardStats, countChipsHtml } from './labels.js';
 import { openCard } from './card.js';
 import { confirmDialog, toast } from './ui.js';
 import { t, fmtDate, fmtMonthYear, fmtStamp } from './i18n.js';
-import { esc, effectiveDate, timeRange } from './util.js';
+import { esc, isOccurrence, timeRange } from './util.js';
 
 let root = null;
 
-function rowHtml(card, stats) {
-  const d = effectiveDate(card) || card.date;
+function rowHtml({ card, date: d, done, whole }, stats) {
   const meta = [];
   if (d) meta.push(`<span class="chip chip-date">${esc(fmtDate(d, true))}${card.time ? ' · ' + esc(timeRange(card)) : ''}${card.repeat ? ' ↻' : ''}</span>`);
   meta.push(`<span class="chip chip-type">${esc(t('type.' + card.type))}</span>`);
   if (card.urgency) meta.push(`<span class="chip chip-urg u-${card.urgency}">${esc(t('urgency.short.' + card.urgency))}</span>`);
   meta.push(clientChipsHtml(card.clients));
   if (card.author) meta.push(`<span class="chip">${esc(card.author)}</span>`);
-  meta.push(commentChipHtml(card, stats));
+  meta.push(countChipsHtml(card, stats));
 
-  return `<li class="arc-row${card.done ? ' done' : ''}" data-id="${esc(card.id)}">
+  // a date the series no longer has cannot go back to it
+  const restorable = whole || isOccurrence(card, d);
+  return `<li class="arc-row${done ? ' done' : ''}" data-id="${esc(card.id)}" data-date="${whole ? '' : esc(d)}">
     <div class="arc-main">
       <div class="arc-title">${esc(card.title || '—')}</div>
       <div class="kcard-meta">${meta.join('')}</div>
-      <div class="arc-when">${esc(t('card.archived_on', { date: fmtStamp(card.archived) }))}</div>
+      <div class="arc-when">${esc(whole ? t('card.archived_on', { date: fmtStamp(card.archived) }) : t('archive.iteration'))}</div>
     </div>
     <div class="arc-actions">
-      <button class="btn small a-restore">${esc(t('archive.restore'))}</button>
+      ${restorable ? `<button class="btn small a-restore">${esc(t('archive.restore'))}</button>` : ''}
       <button class="btn small danger a-delete">${esc(t('archive.delete'))}</button>
     </div>
   </li>`;
@@ -41,8 +43,8 @@ function rowHtml(card, stats) {
 function render() {
   if (!root) return;
   const groups = archiveGroups();
-  const total = store.archivedCards().length;
-  const stats = store.commentStats();
+  const total = archiveEntries().length;
+  const stats = cardStats();
 
   root.innerHTML = `
     <div class="archive">
@@ -56,25 +58,26 @@ function render() {
       ${groups.length ? groups.map(g => `
         <section class="arc-group">
           <h3>${esc(g.key ? fmtMonthYear(g.key + '-01') : t('archive.nodate'))}
-            <span class="count">${g.cards.length}</span></h3>
-          <ul>${g.cards.map(c => rowHtml(c, stats)).join('')}</ul>
+            <span class="count">${g.entries.length}</span></h3>
+          <ul>${g.entries.map(e => rowHtml(e, stats)).join('')}</ul>
         </section>`).join('')
         : `<p class="arc-empty">${esc(t('archive.empty'))}</p>`}
     </div>`;
 
   root.querySelectorAll('.arc-row').forEach(li => {
-    const id = li.dataset.id;
-    li.querySelector('.arc-main').addEventListener('click', () => openCard(id));
-    li.querySelector('.a-restore').addEventListener('click', () => {
-      const title = store.cards[id]?.title || '—';
-      store.unarchiveCard(id);
-      toast(t('toast.card_restored', { title }), 'ok');
+    const { id, date } = li.dataset;   // date: only for one iteration of a series
+    const vars = { title: store.cards[id].title || '—', date: fmtDate(date, true) };
+    li.querySelector('.arc-main').addEventListener('click', () => openCard(id, date));
+    li.querySelector('.a-restore')?.addEventListener('click', () => {
+      if (date) store.setDone(id, date, false);
+      else store.unarchiveCard(id);
+      toast(t(date ? 'toast.iteration_restored' : 'toast.card_restored', vars), 'ok');
     });
     li.querySelector('.a-delete').addEventListener('click', async () => {
-      const title = store.cards[id]?.title || '—';
-      if (!await confirmDialog(t('archive.delete_confirm', { title }))) return;
-      store.deleteCard(id);
-      toast(t('toast.card_deleted'), 'ok');
+      if (!await confirmDialog(t(date ? 'archive.delete_iteration_confirm' : 'archive.delete_confirm', vars))) return;
+      if (date) store.deleteIteration(id, date);
+      else store.deleteCard(id);
+      toast(t(date ? 'toast.iteration_deleted' : 'toast.card_deleted', vars), 'ok');
     });
   });
 

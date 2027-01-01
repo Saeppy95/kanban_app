@@ -3,6 +3,38 @@
 All notable, user-visible changes. The app shows a one-time notice when the
 version changes; the details live here.
 
+## 0.6.0 — 2027-01-01
+
+From the fifth round of client feedback.
+
+- **Cards without a time come first in their day**, on the board and in the
+  calendar, instead of at the end of a long column.
+- **Appointments can be ticked off**, with the ☐ on the card or in the editor.
+  A ticked appointment moves to the archive. Of a repeating one, only that date
+  does: the rest of the series stays, and its next date is on the board when
+  its week begins. The message has a *Rückgängig* button, and *Reaktivieren* in
+  the archive brings a date back later. Emptying the archive never removes a
+  series that is still running.
+- **The time picker starts at 00:00** instead of the current time. Closing it
+  without choosing still means "no time". Midnight itself has to be typed, or
+  chosen by way of another time.
+- **Files on cards.** Every card can hold files: attach them in the editor or
+  drop them onto it. Images and PDFs open in the browser, everything else is
+  downloaded, and 📎 2 on a card shows how many it has.
+- **Limits that keep the data repository healthy:** 10 MB per file, 20 files per
+  card, 3,000 per board, and no more attachments once the repository reaches
+  1 GB (warning from 800 MB; the settings show the current size). Large photos
+  are scaled down before the upload. The board loads only the list of files, so
+  they do not slow it down. *Hilfe → Dateien* explains what to do when the
+  repository is full.
+- The ☐ is easier to hit on phones and tablets.
+- Fixed: changes made while a save was still running could be lost on a reload.
+- Fixed: a card deleted here but edited by someone else came back without its
+  comments.
+- Everybody should reload the app once. A tab still running 0.5 shows ticked
+  appointment dates as open and drops those ticks from a card it edits and
+  saves.
+
 ## 0.5.0 — 2026-10-22
 
 From the fourth round of client feedback.
